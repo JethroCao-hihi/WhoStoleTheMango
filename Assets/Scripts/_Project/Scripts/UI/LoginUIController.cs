@@ -287,7 +287,7 @@ namespace MangoHeist.UI
                 return assigned;
 
             foreach (Transform child in Object.FindObjectsByType<Transform>(
-                         FindObjectsInactive.Include))
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (child.gameObject.scene == SceneManager.GetActiveScene() && child.name == objectName)
                     return child.gameObject;
@@ -302,7 +302,7 @@ namespace MangoHeist.UI
                 return assigned;
 
             foreach (Transform child in Object.FindObjectsByType<Transform>(
-                         FindObjectsInactive.Include))
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (child.gameObject.scene != gameObject.scene || child.name != objectName)
                     continue;

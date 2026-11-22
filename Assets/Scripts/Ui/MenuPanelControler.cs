@@ -40,16 +40,64 @@ namespace MangoHeist.UI
         [SerializeField] private Button joinBackToMenuButton;
 
         [Header("Play Offline Fields")]
+        [SerializeField] private Button offlineStartGameButton;
         [SerializeField] private Button offlineBackToMenuButton;
+
+        [Header("Subpanels Navigation")]
+        [SerializeField] private Button howToPlayBackButton;
+        [SerializeField] private Button optionsBackButton;
+        [SerializeField] private Button quitConfirmButton;
+        [SerializeField] private Button quitCancelButton;
 
         private PhotonLobbyManager lobbyManager;
 
         private void Awake()
         {
+            EnsurePanels();
+            EnsureSubpanelButtons();
+
             lobbyManager = PhotonLobbyManager.EnsureInstance();
 
             SetHostRoomInfo();
             ShowMainPanel();
+        }
+
+        public void EnsurePanels()
+        {
+            var panel = GameObject.Find("Panel");
+            if (panel != null)
+            {
+                if (mainPanel == null) mainPanel = panel.transform.Find("MainMenuPanel")?.gameObject;
+                if (hostGamePanel == null) hostGamePanel = panel.transform.Find("HostGameMenu")?.gameObject;
+                if (joinLobbyPanel == null) joinLobbyPanel = panel.transform.Find("JoinLobbyMenu")?.gameObject;
+                if (playOfflinePanel == null) playOfflinePanel = panel.transform.Find("PlayOfflineMenu")?.gameObject;
+                if (howToPlayPanel == null) howToPlayPanel = panel.transform.Find("HowToPlayMenu")?.gameObject;
+                if (optionsPanel == null) optionsPanel = panel.transform.Find("OptionsMenu")?.gameObject;
+                if (quitConfirmPanel == null) quitConfirmPanel = panel.transform.Find("QuitPanel")?.gameObject;
+            }
+        }
+
+        public void EnsureSubpanelButtons()
+        {
+            if (offlineStartGameButton == null && playOfflinePanel != null)
+                offlineStartGameButton = playOfflinePanel.transform.Find("Btn_VÀO_VƯỜN_XOÀI_NGAY")?.GetComponent<Button>();
+            if (offlineBackToMenuButton == null && playOfflinePanel != null)
+                offlineBackToMenuButton = playOfflinePanel.transform.Find("Btn_QUAY_LẠI_MENU")?.GetComponent<Button>();
+            if (howToPlayBackButton == null && howToPlayPanel != null)
+                howToPlayBackButton = howToPlayPanel.transform.Find("Btn_ĐÃ_HIỂU_/_QUAY_LẠI")?.GetComponent<Button>();
+            if (optionsBackButton == null && optionsPanel != null)
+                optionsBackButton = optionsPanel.transform.Find("Btn_LƯU_&_QUAY_LẠI")?.GetComponent<Button>();
+            if (quitConfirmButton == null && quitConfirmPanel != null)
+                quitConfirmButton = quitConfirmPanel.transform.Find("Btn_THOÁT_GAME")?.GetComponent<Button>();
+            if (quitCancelButton == null && quitConfirmPanel != null)
+                quitCancelButton = quitConfirmPanel.transform.Find("Btn_Ở_LẠI_CHƠI")?.GetComponent<Button>();
+
+            if (offlineStartGameButton != null) { offlineStartGameButton.onClick.RemoveAllListeners(); offlineStartGameButton.onClick.AddListener(StartOfflineGame); }
+            if (offlineBackToMenuButton != null) { offlineBackToMenuButton.onClick.RemoveAllListeners(); offlineBackToMenuButton.onClick.AddListener(BackToMainMenu); }
+            if (howToPlayBackButton != null) { howToPlayBackButton.onClick.RemoveAllListeners(); howToPlayBackButton.onClick.AddListener(BackToMainMenu); }
+            if (optionsBackButton != null) { optionsBackButton.onClick.RemoveAllListeners(); optionsBackButton.onClick.AddListener(BackToMainMenu); }
+            if (quitConfirmButton != null) { quitConfirmButton.onClick.RemoveAllListeners(); quitConfirmButton.onClick.AddListener(ConfirmQuit); }
+            if (quitCancelButton != null) { quitCancelButton.onClick.RemoveAllListeners(); quitCancelButton.onClick.AddListener(BackToMainMenu); }
         }
 
         private void OnEnable()
@@ -86,8 +134,45 @@ namespace MangoHeist.UI
             if (joinBackToMenuButton != null)
                 joinBackToMenuButton.onClick.AddListener(BackToMainMenu);
 
+            // Main menu buttons
+            if (mainPanel != null)
+            {
+                var hostBtn = mainPanel.transform.Find("HostGame")?.GetComponent<Button>();
+                if (hostBtn != null) hostBtn.onClick.AddListener(OpenHostGamePanel);
+
+                var joinBtn = mainPanel.transform.Find("JoinLobby")?.GetComponent<Button>();
+                if (joinBtn != null) joinBtn.onClick.AddListener(OpenJoinLobbyPanel);
+
+                var offlineBtn = mainPanel.transform.Find("PlayOffline")?.GetComponent<Button>();
+                if (offlineBtn != null) offlineBtn.onClick.AddListener(OpenPlayOfflinePanel);
+
+                var howToPlayBtn = mainPanel.transform.Find("HowToPlay")?.GetComponent<Button>();
+                if (howToPlayBtn != null) howToPlayBtn.onClick.AddListener(OpenHowToPlayPanel);
+
+                var optBtn = mainPanel.transform.Find("Options")?.GetComponent<Button>();
+                if (optBtn != null) optBtn.onClick.AddListener(OpenOptionsPanel);
+
+                var quitBtn = mainPanel.transform.Find("Quit")?.GetComponent<Button>();
+                if (quitBtn != null) quitBtn.onClick.AddListener(OpenQuitConfirmPanel);
+            }
+
             if (offlineBackToMenuButton != null)
                 offlineBackToMenuButton.onClick.AddListener(BackToMainMenu);
+
+            if (offlineStartGameButton != null)
+                offlineStartGameButton.onClick.AddListener(StartOfflineGame);
+
+            if (howToPlayBackButton != null)
+                howToPlayBackButton.onClick.AddListener(BackToMainMenu);
+
+            if (optionsBackButton != null)
+                optionsBackButton.onClick.AddListener(BackToMainMenu);
+
+            if (quitConfirmButton != null)
+                quitConfirmButton.onClick.AddListener(ConfirmQuit);
+
+            if (quitCancelButton != null)
+                quitCancelButton.onClick.AddListener(BackToMainMenu);
         }
 
         private void RemoveButtonListeners()
@@ -104,8 +189,44 @@ namespace MangoHeist.UI
             if (joinBackToMenuButton != null)
                 joinBackToMenuButton.onClick.RemoveListener(BackToMainMenu);
 
+            if (mainPanel != null)
+            {
+                var hostBtn = mainPanel.transform.Find("HostGame")?.GetComponent<Button>();
+                if (hostBtn != null) hostBtn.onClick.RemoveListener(OpenHostGamePanel);
+
+                var joinBtn = mainPanel.transform.Find("JoinLobby")?.GetComponent<Button>();
+                if (joinBtn != null) joinBtn.onClick.RemoveListener(OpenJoinLobbyPanel);
+
+                var offlineBtn = mainPanel.transform.Find("PlayOffline")?.GetComponent<Button>();
+                if (offlineBtn != null) offlineBtn.onClick.RemoveListener(OpenPlayOfflinePanel);
+
+                var howToPlayBtn = mainPanel.transform.Find("HowToPlay")?.GetComponent<Button>();
+                if (howToPlayBtn != null) howToPlayBtn.onClick.RemoveListener(OpenHowToPlayPanel);
+
+                var optBtn = mainPanel.transform.Find("Options")?.GetComponent<Button>();
+                if (optBtn != null) optBtn.onClick.RemoveListener(OpenOptionsPanel);
+
+                var quitBtn = mainPanel.transform.Find("Quit")?.GetComponent<Button>();
+                if (quitBtn != null) quitBtn.onClick.RemoveListener(OpenQuitConfirmPanel);
+            }
+
             if (offlineBackToMenuButton != null)
                 offlineBackToMenuButton.onClick.RemoveListener(BackToMainMenu);
+
+            if (offlineStartGameButton != null)
+                offlineStartGameButton.onClick.RemoveListener(StartOfflineGame);
+
+            if (howToPlayBackButton != null)
+                howToPlayBackButton.onClick.RemoveListener(BackToMainMenu);
+
+            if (optionsBackButton != null)
+                optionsBackButton.onClick.RemoveListener(BackToMainMenu);
+
+            if (quitConfirmButton != null)
+                quitConfirmButton.onClick.RemoveListener(ConfirmQuit);
+
+            if (quitCancelButton != null)
+                quitCancelButton.onClick.RemoveListener(BackToMainMenu);
         }
 
         private void SetHostRoomInfo()
@@ -267,6 +388,13 @@ namespace MangoHeist.UI
             ShowMainPanel();
         }
 
+        // Play Offline mode
+        public void StartOfflineGame()
+        {
+            SceneFlowState.EnterOffline();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("GameScene");
+        }
+
         // Quit confirmation
 
         public void ConfirmQuit()
@@ -331,6 +459,8 @@ namespace MangoHeist.UI
 
         private void ShowOnly(GameObject selected)
         {
+            EnsurePanels();
+            EnsureSubpanelButtons();
             SetActive(mainPanel, selected == null);
             SetActive(hostGamePanel, selected == hostGamePanel);
             SetActive(joinLobbyPanel, selected == joinLobbyPanel);
@@ -359,3 +489,4 @@ namespace MangoHeist.UI
         }
     }
 }
+

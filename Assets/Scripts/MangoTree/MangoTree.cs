@@ -111,7 +111,7 @@ public class MangoTree : MonoBehaviour
         if (runner == null || !runner.IsRunning || !HasConfiguredMangoPoints)
             return false;
 
-        NetworkMango[] networkMangoes = FindObjectsByType<NetworkMango>();
+        NetworkMango[] networkMangoes = FindObjectsByType<NetworkMango>(FindObjectsSortMode.None);
         foreach (Transform point in MangoPoints)
         {
             int matches = 0;

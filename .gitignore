@@ -31,3 +31,9 @@ crashlytics-build.properties
 *.unitypackage
 # Local Unity account settings
 /setsResourcesUnityPlayerAccountSettings.asset
+ 
+# Local temp files
+*.slnx
+.vscode/
+screenshot_verification.png
+Assets/Editor/active_port.txt*

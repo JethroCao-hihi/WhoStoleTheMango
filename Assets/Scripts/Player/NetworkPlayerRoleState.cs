@@ -1,49 +1,116 @@
-﻿using Fusion;
+﻿
+using System;
+using Fusion;
 using UnityEngine;
 
-public enum NetworkPlayerTeam
+[DisallowMultipleComponent]
+public sealed class NetworkPlayerRoleState : NetworkBehaviour
 {
-    Thief = 0,
-    OrchardOwner = 1
-}
+    public static event Action<NetworkPlayerRoleState> LocalRoleStateChanged;
+    public static event Action<NetworkPlayerRoleState> LocalRoleStateDespawned;
 
-/// <summary>
-/// Minimal networked role state for the current prototype.
-/// The connection test temporarily assigns Host=Owner and joining clients=Thieves.
-/// Replace this temporary policy with random role assignment in the lobby later.
-/// </summary>
-public class NetworkPlayerRoleState : NetworkBehaviour
-{
+    public event Action RoleStateChanged;
+
+    [Header("Default Role")]
     [SerializeField] private NetworkPlayerTeam startingRole = NetworkPlayerTeam.Thief;
 
-    [Networked] private int RoleCode { get; set; }
-    [Networked] private NetworkBool RoleConfirmed { get; set; }
+    [Header("Role Visuals")]
+    [SerializeField] private GameObject thiefVisualRoot;
+    [SerializeField] private GameObject ownerVisualRoot;
 
-    public NetworkPlayerTeam CurrentRole => (NetworkPlayerTeam)Mathf.Clamp(RoleCode, 0, 1);
+    [Networked, OnChangedRender(nameof(OnRoleChanged))]
+    private int RoleCode { get; set; }
+
+    [Networked, OnChangedRender(nameof(OnRoleChanged))]
+    private NetworkBool RoleConfirmed { get; set; }
+
+    private bool wasLocalInputAuthority;
+
+    public NetworkPlayerTeam CurrentRole =>
+        (NetworkPlayerTeam)Mathf.Clamp(RoleCode, 0, 1);
+
     public bool IsRoleConfirmed => RoleConfirmed;
-    public bool IsThief => CurrentRole == NetworkPlayerTeam.Thief;
-    public bool IsOwner => CurrentRole == NetworkPlayerTeam.OrchardOwner;
+    public bool IsThief => IsRoleConfirmed && CurrentRole == NetworkPlayerTeam.Thief;
+    public bool IsOwner => IsRoleConfirmed && CurrentRole == NetworkPlayerTeam.OrchardOwner;
 
     public override void Spawned()
     {
-        // The serialized value is a temporary spawn default. Production gameplay uses the
-        // Host-approved Lobby role assigned by PlayerSpawner immediately after Spawn returns.
+        wasLocalInputAuthority = Object != null && Object.IsValid && Object.HasInputAuthority;
+
         if (Object.HasStateAuthority)
         {
             RoleCode = (int)startingRole;
             RoleConfirmed = false;
         }
+
+        ApplyRoleVisuals();
+        NotifyRoleStateChanged();
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        if (wasLocalInputAuthority)
+        {
+            wasLocalInputAuthority = false;
+            LocalRoleStateDespawned?.Invoke(this);
+        }
     }
 
     public bool AssignRole(NetworkPlayerTeam role)
     {
-        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
-            (role != NetworkPlayerTeam.Thief && role != NetworkPlayerTeam.OrchardOwner))
+        if (Object == null ||
+            !Object.IsValid ||
+            !Object.HasStateAuthority ||
+            (role != NetworkPlayerTeam.Thief &&
+             role != NetworkPlayerTeam.OrchardOwner))
+        {
             return false;
+        }
 
         RoleCode = (int)role;
         RoleConfirmed = true;
+
+        ApplyRoleVisuals();
+        NotifyRoleStateChanged();
+
         Debug.Log($"[Role] {name} role set to {role}", this);
         return true;
+    }
+
+    private void OnRoleChanged()
+    {
+        ApplyRoleVisuals();
+        NotifyRoleStateChanged();
+    }
+
+    private void NotifyRoleStateChanged()
+    {
+        if (Object == null || !Object.IsValid)
+            return;
+
+        RoleStateChanged?.Invoke();
+
+        if (Object.HasInputAuthority)
+        {
+            wasLocalInputAuthority = true;
+            LocalRoleStateChanged?.Invoke(this);
+        }
+    }
+
+    private void ApplyRoleVisuals()
+    {
+        bool hasConfirmedRole = RoleConfirmed;
+
+        if (thiefVisualRoot != null)
+        {
+            thiefVisualRoot.SetActive(
+                hasConfirmedRole && CurrentRole == NetworkPlayerTeam.Thief);
+        }
+
+        if (ownerVisualRoot != null)
+        {
+            ownerVisualRoot.SetActive(
+                hasConfirmedRole && CurrentRole == NetworkPlayerTeam.OrchardOwner);
+        }
     }
 }

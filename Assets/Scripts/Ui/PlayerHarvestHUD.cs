@@ -13,6 +13,10 @@ public class PlayerHarvestHUD : MonoBehaviour
     [SerializeField] private Slider harvestSlider;
     [SerializeField] private TMP_Text interactionHintText;
 
+    [Header("Role HUD")]
+    [SerializeField] private GameObject thiefHudRoot;
+    [SerializeField] private GameObject ownerHudRoot;
+
     [Header("Interaction")]
     [SerializeField] private float climbPromptRadius = 2f;
     [SerializeField] private float harvestPromptRadius = 3f;
@@ -23,14 +27,38 @@ public class PlayerHarvestHUD : MonoBehaviour
 
     private float nextTeamProgressRefresh;
     private float nextHintRefreshTime;
+    private float nextPlayerSearchTime;
+    private const float PlayerSearchIntervalSeconds = 0.2f;
 
     private NetworkPlayerController localController;
     private NetworkPlayerData localPlayerData;
+    private ThiefCardUpgrade localCardUpgrade;
 
     private string currentHint = "";
 
     private void Awake()
     {
+        // Guard against a miswired harvestPanel pointing to this Canvas GameObject,
+        // which would deactivate PlayerHarvestHUD itself on frame 0.
+        if (harvestPanel == gameObject)
+        {
+            Transform childHarvestPanel = transform.Find("ThiefHUB/HarvestPanel") ?? transform.Find("HarvestPanel");
+            if (childHarvestPanel != null && childHarvestPanel.gameObject != gameObject)
+            {
+                harvestPanel = childHarvestPanel.gameObject;
+                Debug.LogWarning(
+                    "[HUD] harvestPanel referenced the Canvas itself; auto-corrected to child 'HarvestPanel'. Update the Inspector reference.",
+                    this);
+            }
+            else
+            {
+                harvestPanel = null;
+                Debug.LogWarning(
+                    "[HUD] harvestPanel referenced PlayerHarvestHUD's own GameObject and was cleared to avoid self-deactivation.",
+                    this);
+            }
+        }
+
         // Keep the scene-authored HUD visible when Fusion loads GameScene. Only
         // gameplay-only prompts and the harvesting panel are hidden by Update.
         Canvas hudCanvas = GetComponent<Canvas>();
@@ -60,27 +88,62 @@ public class PlayerHarvestHUD : MonoBehaviour
         ShowWaitingHUD();
     }
 
+
     private void Update()
     {
-        // Kiểm tra nhân vật hiện tại còn tồn tại và đã được Fusion spawn.
+        // 1. Tìm local player trước khi đọc bất kỳ dữ liệu nào.
         if (!IsLocalPlayerReady())
         {
             localController = null;
             localPlayerData = null;
+            localCardUpgrade = null;
 
-            FindLocalPlayer();
+            if (Time.unscaledTime >= nextPlayerSearchTime)
+            {
+                nextPlayerSearchTime = Time.unscaledTime + PlayerSearchIntervalSeconds;
+                FindLocalPlayer();
+            }
         }
 
-        // Chưa có local player hợp lệ: không đọc Networked Properties.
+        // 2. Nếu player chưa được Fusion spawn hoặc chưa có InputAuthority,
+        // giữ HUD ở trạng thái chờ.
         if (!IsLocalPlayerReady())
         {
             ShowWaitingHUD();
+            RefreshTeamProgressIfNeeded();
+            return;
+        }
+
+        // 3. Chỉ đọc Role sau khi đã xác nhận local player hợp lệ.
+        bool isThief = localController.IsThief;
+        bool isOwner = localController.IsOwner;
+        bool isThiefCardCompleted = isThief &&
+                                    localCardUpgrade != null &&
+                                    localCardUpgrade.IsCardSelectionCompleted;
+
+        // 4. Hiển thị HUD tương ứng với Role (nhường quyền cho RoleHUDVisibilityController nếu có).
+        if (RoleHUDVisibilityController.ActiveInstance == null)
+        {
+            if (thiefHudRoot != null && thiefHudRoot != gameObject)
+                thiefHudRoot.SetActive(isThiefCardCompleted);
+
+            if (ownerHudRoot != null && ownerHudRoot != gameObject)
+                ownerHudRoot.SetActive(isOwner);
+        }
+
+        // 5. OrchardOwner hoặc Thief chưa chọn xong thẻ không sử dụng HUD hái xoài.
+        if (!isThiefCardCompleted)
+        {
+            if (harvestPanel != null && harvestPanel != gameObject)
+                harvestPanel.SetActive(false);
+
+            SetInteractionHint("");
 
             RefreshTeamProgressIfNeeded();
             return;
         }
 
-        // Hiển thị số xoài trong túi.
+        // 6. Hiển thị số xoài trong túi.
         if (mangoCountText != null)
         {
             mangoCountText.text =
@@ -88,13 +151,11 @@ public class PlayerHarvestHUD : MonoBehaviour
                 $"{NetworkPlayerData.MaxMangoCount}";
         }
 
-        // Hiển thị tiến trình hái.
+        // 7. Hiển thị tiến trình hái xoài.
         bool isHarvesting = localController.IsHarvesting;
 
         if (harvestPanel != null)
-        {
             harvestPanel.SetActive(isHarvesting);
-        }
 
         if (isHarvesting)
         {
@@ -112,7 +173,7 @@ public class PlayerHarvestHUD : MonoBehaviour
             }
         }
 
-        // Không quét toàn bộ cây và xoài mỗi frame.
+        // 8. Cập nhật gợi ý tương tác theo chu kỳ.
         if (Time.unscaledTime >= nextHintRefreshTime)
         {
             nextHintRefreshTime =
@@ -121,6 +182,7 @@ public class PlayerHarvestHUD : MonoBehaviour
             UpdateInteractionHint();
         }
 
+        // 9. Cập nhật tiến trình giao xoài của đội.
         RefreshTeamProgressIfNeeded();
     }
 
@@ -152,11 +214,20 @@ public class PlayerHarvestHUD : MonoBehaviour
         if (mangoCountText != null)
             mangoCountText.text = "Xoài: -- / 5";
 
-        if (harvestPanel != null)
+        if (harvestPanel != null && harvestPanel != gameObject)
             harvestPanel.SetActive(false);
 
         if (harvestSlider != null)
             harvestSlider.value = 0f;
+
+        if (RoleHUDVisibilityController.ActiveInstance == null)
+        {
+            if (thiefHudRoot != null && thiefHudRoot != gameObject)
+                thiefHudRoot.SetActive(false);
+
+            if (ownerHudRoot != null && ownerHudRoot != gameObject)
+                ownerHudRoot.SetActive(false);
+        }
 
         SetInteractionHint("");
     }
@@ -340,6 +411,7 @@ public class PlayerHarvestHUD : MonoBehaviour
 
             localController = player;
             localPlayerData = data;
+            localCardUpgrade = player.GetComponent<ThiefCardUpgrade>();
 
             Debug.Log(
                 "[HUD] Đã tìm thấy local player đã spawn.",

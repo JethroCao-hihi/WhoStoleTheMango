@@ -1,4 +1,4 @@
-﻿using MangoHeist.Networking;
+using MangoHeist.Networking;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,11 +20,17 @@ namespace MangoHeist.UI
         [SerializeField] private Button chooseOwnerButton;      // Nút chọn phe: Chủ Vườn
         [SerializeField] private Button closeRolePanelButton;   // Nút đóng Panel chọn phe
 
+        [Header("Role Selection Information")]
+        [SerializeField] private TMP_Text roleSelectionMessageText;
+        [SerializeField] private TMP_Text ownerSlotStatusText;
+        [SerializeField] private TMP_Text thiefSlotStatusText;
+
         [Header("Lobby Actions")]
         [SerializeField] private Button startGameButton;      // Nút Start (Chỉ Host thấy)
         [SerializeField] private Button leaveRoomButton;      // Nút Rời phòng
 
         private PhotonLobbyManager lobbyManager;
+        private string lastLoggedRoster;
 
         private void Awake()
         {
@@ -45,11 +51,20 @@ namespace MangoHeist.UI
 
         private void OnEnable()
         {
-            if (lobbyManager == null)
-                lobbyManager = PhotonLobbyManager.EnsureInstance();
+            PhotonLobbyManager currentManager = PhotonLobbyManager.EnsureInstance();
+            if (lobbyManager != currentManager)
+            {
+                if (lobbyManager != null)
+                    lobbyManager.Changed -= Refresh;
+                lobbyManager = currentManager;
+            }
 
             if (lobbyManager != null)
+            {
+                lobbyManager.Changed -= Refresh;
                 lobbyManager.Changed += Refresh;
+                Debug.Log($"[RoleRoster][LobbyUI] Subscribed. Controller={GetHashCode()}, Manager={lobbyManager.GetHashCode()}, IsSingleton={lobbyManager == PhotonLobbyManager.Existing}.", this);
+            }
 
             // Đăng ký sự kiện nút bấm
             AddListener(openRolePanelButton, OpenRolePanel);
@@ -115,37 +130,92 @@ namespace MangoHeist.UI
             if (lobbyManager == null)
                 return;
 
-            // 1. Hiển thị Status
+            // 1. Hiển thị trạng thái kết nối
             SetText(statusText, lobbyManager.StatusMessage);
 
-            // 2. Hiển thị ID Phòng để người khác nhìn thấy và nhập vào Join Menu
-            SetText(roomCodeText, string.IsNullOrEmpty(lobbyManager.RoomCode)
-                ? "Room ID: ---"
-                : $"Room ID: {lobbyManager.RoomCode}");
+            // 2. Hiển thị mã phòng
+            SetText(
+                roomCodeText,
+                string.IsNullOrEmpty(lobbyManager.RoomCode)
+                    ? "Room ID: ---"
+                    : $"Room ID: {lobbyManager.RoomCode}"
+            );
 
-            // 3. Hiển thị số người trong phòng / Tổng số slot tối đa
+            // 3. Số lượng người chơi
             int currentPlayers = lobbyManager.PlayerLabels.Count;
             int maxPlayers = PhotonLobbyManager.RoomCapacity;
-            SetText(playerCountText, $"Players: {currentPlayers} / {maxPlayers}");
 
-            // 4. Hiển thị danh sách người chơi và role đã nhận
-            SetText(playerListText, currentPlayers == 0
-                ? "Waiting for players..."
-                : string.Join("\n", lobbyManager.PlayerLabels));
+            bool countAndListShareText = playerCountText != null &&
+                                         playerCountText == playerListText;
+            if (countAndListShareText)
+            {
+                string rosterLines = currentPlayers == 0
+                    ? "Waiting for players..."
+                    : string.Join("\n", lobbyManager.PlayerLabels);
+                playerCountText.text = $"Players: {currentPlayers} / {maxPlayers}\n{rosterLines}";
+            }
+            else
+            {
+                SetText(playerCountText, $"Players: {currentPlayers} / {maxPlayers}");
+            }
 
-            // 5. Kiểm tra quyền chọn phe
-            bool canChooseRole = lobbyManager.CanChooseRole && !lobbyManager.IsRoleRequestPending;
+            // 4. Danh sách người chơi
+            if (!countAndListShareText)
+            {
+                SetText(
+                    playerListText,
+                    currentPlayers == 0
+                        ? "Waiting for players..."
+                        : string.Join("\n", lobbyManager.PlayerLabels)
+                );
+            }
+
+            string renderedRoster = string.Join(" | ", lobbyManager.PlayerLabels);
+            if (playerListText != null && renderedRoster != lastLoggedRoster)
+            {
+                lastLoggedRoster = renderedRoster;
+                Debug.Log($"[RoleRoster][LobbyUI] Rendered. Controller={GetHashCode()}, Manager={lobbyManager.GetHashCode()}, RunnerLocalPlayer={(lobbyManager.TryGetLocalPlayerId(out int refreshLocalId) ? refreshLocalId.ToString() : "none")}, Labels={lobbyManager.PlayerLabels.Count}: [{renderedRoster}].", this);
+            }
+
+            // 5. Thông tin chọn phe
+            SetText(roleSelectionMessageText, lobbyManager.RoleSelectionMessage);
+            SetText(ownerSlotStatusText, lobbyManager.OwnerSlotStatus);
+            SetText(thiefSlotStatusText, lobbyManager.ThiefSlotStatus);
+
+            // 6. Kiểm tra quyền chọn phe
+            bool canChooseRole =
+                lobbyManager.CanChooseRole &&
+                !lobbyManager.IsRoleRequestPending;
+
             if (openRolePanelButton != null)
                 openRolePanelButton.interactable = canChooseRole;
 
-            // 6. Nút Start chỉ dành cho Host khi đủ điều kiện
+            // 7. Tự động mở bảng chọn phe nếu người chơi chưa chọn
+            bool hasSelectedRole = lobbyManager.LocalAcceptedRole.HasValue;
+
+            if (roleSelectionPanel != null &&
+                lobbyManager.CanChooseRole &&
+                !hasSelectedRole &&
+                !lobbyManager.IsRoleRequestPending)
+            {
+                roleSelectionPanel.SetActive(true);
+            }
+
+            // 8. Khóa nút chọn trong lúc đang chờ Host xác nhận
+            if (chooseThiefButton != null)
+                chooseThiefButton.interactable = canChooseRole;
+
+            if (chooseOwnerButton != null)
+                chooseOwnerButton.interactable = canChooseRole;
+
+            // 9. Nút Start chỉ Host được sử dụng
             if (startGameButton != null)
             {
                 startGameButton.gameObject.SetActive(lobbyManager.IsHost);
                 startGameButton.interactable = lobbyManager.CanStartGame;
             }
 
-            // 7. Nút Rời phòng
+            // 10. Nút rời phòng
             if (leaveRoomButton != null)
                 leaveRoomButton.interactable = !lobbyManager.IsBusy;
         }
@@ -155,14 +225,37 @@ namespace MangoHeist.UI
             if (target != null) target.text = value;
         }
 
-        private static void AddListener(Button button, UnityEngine.Events.UnityAction action)
+        private void AddListener(Button button, UnityEngine.Events.UnityAction action)
         {
-            if (button != null) button.onClick.AddListener(action);
+            if (button == null || action == null)
+                return;
+
+            // Avoid double-firing when LobbyScene.unity already wires the same public callback in the Inspector.
+            if (HasPublicPersistentListener(button, this, action.Method.Name) && action.Method.IsPublic)
+                return;
+
+            button.onClick.RemoveListener(action);
+            button.onClick.AddListener(action);
+        }
+
+        private static bool HasPublicPersistentListener(Button button, Object target, string methodName)
+        {
+            int count = button.onClick.GetPersistentEventCount();
+            for (int index = 0; index < count; index++)
+            {
+                if (button.onClick.GetPersistentTarget(index) == target &&
+                    button.onClick.GetPersistentMethodName(index) == methodName)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void RemoveListener(Button button, UnityEngine.Events.UnityAction action)
         {
-            if (button != null) button.onClick.RemoveListener(action);
+            if (button != null && action != null) button.onClick.RemoveListener(action);
         }
     }
 }

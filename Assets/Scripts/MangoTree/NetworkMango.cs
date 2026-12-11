@@ -37,10 +37,13 @@ public class NetworkMango : NetworkBehaviour
             return false;
         }
 
+        NetworkDroppedMangoMarker droppedMarker = GetComponent<NetworkDroppedMangoMarker>();
+        bool isTreeHarvest = droppedMarker == null || !droppedMarker.IsDropped;
+
         // Claim synchronously on State Authority before touching inventory so competing
         // trigger/input paths cannot award the same mango twice in one simulation tick.
         IsCollected = true;
-        if (!playerData.AddMango())
+        if (!playerData.AddMango(countAsTreeHarvest: isTreeHarvest))
         {
             IsCollected = false;
             Debug.LogWarning(

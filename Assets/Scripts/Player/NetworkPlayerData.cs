@@ -1,4 +1,5 @@
-﻿using Fusion;
+﻿using System;
+using Fusion;
 using Assets.Scripts.GameManager;
 using UnityEngine;
 
@@ -7,15 +8,33 @@ public class NetworkPlayerData : NetworkBehaviour
     public const int MaxMangoCount = 5;
     public const int TeamMangoGoal = 20;
 
+    public static event Action<NetworkPlayerData> AnyInventoryChanged;
+
     // Số xoài đang mang trong túi.
-    [Networked]
+    [Networked, OnChangedRender(nameof(OnInventoryChanged))]
     public int MangoCount { get; private set; }
 
     // Tổng số xoài người chơi này đã giao.
-    [Networked]
+    [Networked, OnChangedRender(nameof(OnInventoryChanged))]
     public int DepositedMangoCount { get; private set; }
 
-    public bool AddMango()
+    // Tổng số xoài người chơi này đã hái thành công từ cây (không tính nhặt lại xoài rơi).
+    [Networked, OnChangedRender(nameof(OnInventoryChanged))]
+    public int HarvestedMangoCount { get; private set; }
+
+    public override void Spawned()
+    {
+        if (Object != null && Object.HasStateAuthority)
+        {
+            MangoCount = 0;
+            DepositedMangoCount = 0;
+            HarvestedMangoCount = 0;
+        }
+
+        NotifyInventoryChanged();
+    }
+
+    public bool AddMango(bool countAsTreeHarvest = false)
     {
         if (Object == null || !Object.IsValid)
             return false;
@@ -27,9 +46,13 @@ public class NetworkPlayerData : NetworkBehaviour
             return false;
 
         MangoCount++;
+        if (countAsTreeHarvest)
+            HarvestedMangoCount++;
+
+        NotifyInventoryChanged();
 
         Debug.Log(
-            $"[Mango Inventory] {name}: {MangoCount}/{MaxMangoCount}",
+            $"[Mango Inventory] {name}: {MangoCount}/{MaxMangoCount} (Harvested={HarvestedMangoCount})",
             this
         );
 
@@ -43,6 +66,7 @@ public class NetworkPlayerData : NetworkBehaviour
             return false;
 
         MangoCount--;
+        NotifyInventoryChanged();
         return true;
     }
 
@@ -65,6 +89,7 @@ public class NetworkPlayerData : NetworkBehaviour
 
         DepositedMangoCount += amount;
         MangoCount = 0;
+        NotifyInventoryChanged();
 
         Debug.Log(
             $"[Mango Deposit] {name} giao {amount} quả | " +
@@ -74,6 +99,17 @@ public class NetworkPlayerData : NetworkBehaviour
         );
 
         return amount;
+    }
+
+    private void OnInventoryChanged()
+    {
+        NotifyInventoryChanged();
+    }
+
+    private void NotifyInventoryChanged()
+    {
+        if (Object != null && Object.IsValid)
+            AnyInventoryChanged?.Invoke(this);
     }
 
     private bool CanChangeGameplayInventory() =>

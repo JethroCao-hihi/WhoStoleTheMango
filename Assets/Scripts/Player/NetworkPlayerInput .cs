@@ -1,20 +1,24 @@
 ﻿using Fusion;
 using UnityEngine;
 
-/// <summary>Inputs used by the thief character only. Orchard-owner controls are intentionally excluded.</summary>
+/// <summary>
+/// Shared network input for Thief and Orchard Owner.
+/// Role-specific actions are validated by State Authority.
+/// </summary>
 public enum PlayerInputButton
 {
-    Interact = 0, // E: climb up/down or pick up dropped mango
-    Harvest = 1,  // F: harvest while on a tree
-    Sprint = 2,   // Shift: hold to sprint
-    Jump = 3,     // Space: long jump
-    Crouch = 4,   // Ctrl: crouch/hide
-    DropMango = 5,// Q: drop one carried mango
-    Rescue = 6,   // R: hold to rescue a captured teammate
-    DebugGiveMango = 7, // Editor-only helper: G grants one mango for testing Q
-    GardenTrap = 8,
-    GardenDog = 9,
-    GardenSlipper = 10
+    Interact = 0,       // E: interact, carry or bind depending on role/state
+    Harvest = 1,        // F: Thief harvest
+    Sprint = 2,         // Shift: hold to sprint
+    Jump = 3,           // Space: Thief long jump
+    Crouch = 4,         // Ctrl: Thief crouch
+    DropMango = 5,      // Q: Thief drops mango
+    Rescue = 6,         // R: hold to rescue a captured teammate
+    DebugGiveMango = 7, // G: Editor-only testing
+
+    GardenTrap = 8,     // 1: Owner trap
+    GardenDog = 9,      // 2: Owner dog
+    GardenSlipper = 10  // 3: Owner slipper
 }
 
 public struct NetworkPlayerInput : INetworkInput

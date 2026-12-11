@@ -199,7 +199,7 @@ namespace MangoHeist.Networking
 
         private bool SpawnPlayerOnce(PlayerRef player, NetworkPlayerTeam acceptedRole)
         {
-            if (!player.IsValid || playersBeingSpawned.Contains(player))
+            if (!player.IsRealPlayer || playersBeingSpawned.Contains(player))
                 return false;
 
             if (!IsValidRole(acceptedRole))
@@ -361,6 +361,7 @@ namespace MangoHeist.Networking
             foreach (NetworkPlayerController controller in controllers)
             {
                 if (controller == null || controller.Object == null || !controller.Object.IsValid ||
+                    controller.Runner != runner ||
                     controller.Object.InputAuthority != player)
                     continue;
 

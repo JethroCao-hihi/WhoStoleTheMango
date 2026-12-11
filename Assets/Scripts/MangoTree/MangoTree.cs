@@ -16,6 +16,10 @@ public class MangoTree : MonoBehaviour
     public Transform ClimbStartPoint;
     public Transform ClimbEndPoint;
 
+    [Header("Capture Point")]
+    public Transform CapturePoint;
+    public bool HasCapturePoint => CapturePoint != null;
+
     [Header("Mango Spawn Points")]
     public Transform[] MangoPoints;
 
@@ -187,6 +191,20 @@ public class MangoTree : MonoBehaviour
         {
             Gizmos.color = Color.yellow;
             Gizmos.DrawLine(ClimbStartPoint.position, ClimbEndPoint.position);
+        }
+
+        if (CapturePoint != null)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawSphere(CapturePoint.position, 0.15f);
+            Gizmos.DrawWireSphere(CapturePoint.position, 0.25f);
+        }
+
+        if (CapturePoint != null)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawSphere(CapturePoint.position, 0.15f);
+            Gizmos.DrawWireSphere(CapturePoint.position, 0.25f);
         }
 
         if (MangoPoints == null)

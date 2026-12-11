@@ -100,9 +100,9 @@ GameObject:
   m_Component:
   - component: {fileID: 4499211219890909535}
   - component: {fileID: 1342290976790972443}
-  - component: {fileID: 2728606935254122016}
   - component: {fileID: 1692557693640243429}
   - component: {fileID: 8213461385910861756}
+  - component: {fileID: 6829990279540194324}
   m_Layer: 0
   m_Name: Dog
   m_TagString: Untagged
@@ -156,28 +156,6 @@ CharacterController:
   m_SkinWidth: 0.08
   m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0.5, z: 0}
---- !u!114 &2728606935254122016
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1470604174298159207}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cedf544af0dc8e441824367893095c57, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GardenDog
-  moveSpeed: 5
-  detectionRadius: 25
-  repathInterval: 0.5
-  lifetime: 20
-  attackRange: 1.6
-  attackCooldown: 1
-  damage: 10
-  rotationSpeed: 12
-  gravity: -25
-  animator: {fileID: 0}
 --- !u!114 &1692557693640243429
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -238,8 +216,30 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 1692557693640243429}
-  - {fileID: 2728606935254122016}
+  - {fileID: 6829990279540194324}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &6829990279540194324
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1470604174298159207}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cedf544af0dc8e441824367893095c57, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GardenDog
+  moveSpeed: 5
+  detectionRadius: 25
+  repathInterval: 0.5
+  lifetime: 20
+  attackRange: 1.6
+  attackCooldown: 1
+  damage: 10
+  rotationSpeed: 12
+  gravity: -25
+  animator: {fileID: 0}
 --- !u!1 &1627926833900349991
 GameObject:
   m_ObjectHideFlags: 0

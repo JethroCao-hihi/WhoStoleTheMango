@@ -57,15 +57,20 @@ namespace Assets.Scripts.GameManager
 
             _nextScanTime = Time.unscaledTime + Mathf.Max(0.1f, scanInterval);
 
-            int teamTotal = GetTeamDeliveredTotal();
-            if (teamTotal < NetworkPlayerData.TeamMangoGoal)
+            NetworkMatchState matchState = FindActiveMatchState();
+            if (matchState == null ||
+                matchState.Phase != NetworkMatchPhase.Finished ||
+                matchState.Outcome != NetworkMatchOutcome.ThievesWin)
+            {
                 return;
+            }
 
             if (!_winDetected)
             {
                 _winDetected = true;
+                int teamTotal = Mathf.Max(matchState.FinalDepositedMangoes, GetTeamDeliveredTotal());
                 Debug.Log(
-                    $"[GAMEPLAY] Đội trộm thắng: đã giao {teamTotal}/{NetworkPlayerData.TeamMangoGoal} quả xoài.",
+                    $"[GAMEPLAY] Đội trộm thắng (authoritative): đã giao {teamTotal}/{NetworkPlayerData.TeamMangoGoal} quả xoài và trốn thoát thành công.",
                     this);
                 OnTeamVictory?.Invoke();
             }
@@ -144,6 +149,18 @@ namespace Assets.Scripts.GameManager
             {
                 _saveInProgress = false;
             }
+        }
+
+        private static NetworkMatchState FindActiveMatchState()
+        {
+            NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+            foreach (NetworkMatchState state in states)
+            {
+                if (state != null && state.Object != null && state.Object.IsValid)
+                    return state;
+            }
+
+            return null;
         }
 
         private static int GetTeamDeliveredTotal()

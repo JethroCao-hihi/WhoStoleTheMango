@@ -63,7 +63,7 @@ public class SlipperProjectile : NetworkBehaviour
         GardenPlayer target = collision.collider.GetComponentInParent<GardenPlayer>();
         if (target != null && target == owner) return;
         consumed = true;
-        if (target != null && target.CanBeTargetedBy(owner)) target.TakeDamage(damage);
+        if (target != null && target.CanBeTargetedBy(owner)) target.TakeOwnerDamage(damage, owner);
         if (Object != null && Object.IsValid) Runner.Despawn(Object);
         else Destroy(gameObject);
     }

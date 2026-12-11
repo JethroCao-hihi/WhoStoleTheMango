@@ -135,7 +135,7 @@ public class GardenDog : NetworkBehaviour
         if (canAttack && Time.time >= nextAttackTime)
         {
             nextAttackTime = Time.time + attackCooldown;
-            Target.TakeDamage(damage);
+            Target.TakeOwnerDamage(damage, owner);
         }
     }
 

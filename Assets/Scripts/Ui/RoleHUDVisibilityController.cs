@@ -24,6 +24,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
     [SerializeField, Min(0.05f)] private float playerSearchInterval = 0.2f;
 
     private NetworkPlayerRoleState localRoleState;
+    private NetworkPlayerController localPlayerController;
     private ThiefCardUpgrade localCardUpgrade;
     private NetworkMatchState matchState;
 
@@ -35,6 +36,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
     private bool lastRoleConfirmed;
     private NetworkPlayerTeam lastRole;
     private bool lastCardCompleted;
+    private bool lastLocalDead;
     private NetworkMatchPhase lastMatchPhase;
     private bool lastShowThiefHud;
     private bool lastShowOwnerHud;
@@ -133,12 +135,14 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         bool roleConfirmed = localRoleState.IsRoleConfirmed;
         NetworkPlayerTeam role = localRoleState.CurrentRole;
         bool cardCompleted = IsLocalThiefCardSelectionCompleted();
+        bool localDead = IsLocalPlayerDead();
         NetworkMatchPhase phase = HasValidMatchState() ? matchState.Phase : NetworkMatchPhase.NotStarted;
 
         if (!hasAppliedVisibility ||
             roleConfirmed != lastRoleConfirmed ||
             role != lastRole ||
             cardCompleted != lastCardCompleted ||
+            localDead != lastLocalDead ||
             phase != lastMatchPhase)
         {
             RefreshVisibility(force: false);
@@ -216,6 +220,9 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
 
         NetworkMatchState.PhaseChanged -= HandleMatchPhaseChanged;
         NetworkMatchState.PhaseChanged += HandleMatchPhaseChanged;
+
+        NetworkPlayerController.AnyPlayerHudStateChanged -= HandleAnyPlayerHudStateChanged;
+        NetworkPlayerController.AnyPlayerHudStateChanged += HandleAnyPlayerHudStateChanged;
     }
 
     private void UnsubscribeEvents()
@@ -225,6 +232,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         ThiefCardUpgrade.LocalCardSelectionChanged -= HandleLocalCardSelectionChanged;
         ThiefCardUpgrade.LocalCardUpgradeDespawned -= HandleLocalCardUpgradeDespawned;
         NetworkMatchState.PhaseChanged -= HandleMatchPhaseChanged;
+        NetworkPlayerController.AnyPlayerHudStateChanged -= HandleAnyPlayerHudStateChanged;
     }
 
     private void HandleLocalRoleStateChanged(NetworkPlayerRoleState roleState)
@@ -280,6 +288,12 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         RefreshVisibility(force: false);
     }
 
+    private void HandleAnyPlayerHudStateChanged(NetworkPlayerController controller)
+    {
+        if (controller != null && controller == localPlayerController)
+            RefreshVisibility(force: false);
+    }
+
     private bool TryBindExistingLocalPlayer()
     {
         NetworkPlayerRoleState[] roleStates = FindObjectsByType<NetworkPlayerRoleState>();
@@ -297,18 +311,28 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
 
     private void BindLocalPlayer(NetworkPlayerRoleState roleState)
     {
-        if (localRoleState == roleState && localCardUpgrade != null)
+        if (localRoleState == roleState && localCardUpgrade != null && localPlayerController != null)
             return;
 
         localRoleState = roleState;
+        localPlayerController = roleState.GetComponent<NetworkPlayerController>();
         localCardUpgrade = roleState.GetComponent<ThiefCardUpgrade>();
     }
 
     private void ClearLocalPlayer()
     {
         localRoleState = null;
+        localPlayerController = null;
         localCardUpgrade = null;
         matchState = null;
+    }
+
+    private bool IsLocalPlayerDead()
+    {
+        return localPlayerController != null &&
+               localPlayerController.Object != null &&
+               localPlayerController.Object.IsValid &&
+               localPlayerController.IsDead;
     }
 
     private bool HasValidLocalPlayer()
@@ -391,13 +415,15 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         bool roleConfirmed = HasValidLocalPlayer() && localRoleState.IsRoleConfirmed;
         NetworkPlayerTeam role = roleConfirmed ? localRoleState.CurrentRole : NetworkPlayerTeam.Thief;
         bool cardCompleted = roleConfirmed && role == NetworkPlayerTeam.Thief && IsLocalThiefCardSelectionCompleted();
+        bool localDead = IsLocalPlayerDead();
         NetworkMatchPhase phase = HasValidMatchState() ? matchState.Phase : NetworkMatchPhase.NotStarted;
+        bool matchEnded = phase == NetworkMatchPhase.Finished || phase == NetworkMatchPhase.Aborted;
 
         bool showThiefHud = false;
         bool showOwnerHud = false;
         bool showCardSelection = false;
 
-        if (roleConfirmed)
+        if (roleConfirmed && !matchEnded)
         {
             if (role == NetworkPlayerTeam.OrchardOwner)
             {
@@ -408,8 +434,15 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
             }
             else if (role == NetworkPlayerTeam.Thief)
             {
+                // Dead Thief enters Spectator Mode: hide normal Thief gameplay HUD completely.
+                if (localDead)
+                {
+                    showThiefHud = false;
+                    showOwnerHud = false;
+                    showCardSelection = false;
+                }
                 // Case A: Thief hides both role HUDs until card selection is confirmed, then shows ThiefHUD.
-                if (cardCompleted)
+                else if (cardCompleted)
                 {
                     showThiefHud = true;
                     showOwnerHud = false;
@@ -434,6 +467,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         lastRoleConfirmed = roleConfirmed;
         lastRole = role;
         lastCardCompleted = cardCompleted;
+        lastLocalDead = localDead;
         lastMatchPhase = phase;
 
         ApplyVisibilityState(showThiefHud, showOwnerHud, showCardSelection, force);

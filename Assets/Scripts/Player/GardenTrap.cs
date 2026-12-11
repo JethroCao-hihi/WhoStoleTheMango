@@ -60,7 +60,7 @@ public class GardenTrap : NetworkBehaviour
         if (target == null || !target.CanBeTargetedBy(owner)) return;
         consumed = true;
         target.Root(rootDuration);
-        target.TakeDamage(damage);
+        target.TakeOwnerDamage(damage, owner);
         if (Object != null && Object.IsValid) Runner.Despawn(Object);
         else Destroy(gameObject);
     }

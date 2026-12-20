@@ -4,7 +4,7 @@ namespace MangoThiefAI
     {
         Idle = 0, MoveToWaypoint = 1, SearchMango = 2, MoveToMango = 3,
         StealMango = 4, Hide = 5, Flee = 6, ClimbTree = 7, TreeHide = 8,
-        ReturnToSteal = 9, ClimbDown = 10
+        ReturnToSteal = 9, Deliver = 10, ClimbDown = 11
     }
 
     public abstract class ThiefState

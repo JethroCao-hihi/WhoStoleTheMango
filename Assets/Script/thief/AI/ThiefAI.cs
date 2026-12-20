@@ -28,6 +28,43 @@ namespace MangoThiefAI
         public bool runBetweenWaypoints;
         public bool logStateChanges;
         public bool drawGizmos = true;
+
+        // Delivery configuration
+        [Header("Delivery Settings")]
+        [Tooltip("Number of mangoes to collect before delivering to cart.")]
+        public int deliveryCount = 3;
+        [Tooltip("Transform of the cart (delivery point).")]
+        public Transform cartTarget;
+
+        [Header("Knockout Struggle (AI)")]
+        [Tooltip("Allow AI thief to struggle periodically while knocked out or carried.")]
+        public bool aiStruggleWhenKnockedOut = true;
+        [Min(0.1f)] public float aiStruggleInterval = 0.9f;
+
+        // Runtime counters
+        private int collectedSinceDelivery = 0;
+        private int postDeliveryRemaining = 2; // after a delivery, allow collecting a few more before next delivery
+        private float nextAiStruggleTime;
+        private bool aiStruggleNextRight;
+
+    // Reset counters after a delivery
+    public void ResetDeliveryCounters()
+    {
+        collectedSinceDelivery = 0;
+        postDeliveryRemaining = 2;
+    }
+
+    // Call after each successful mango harvest
+    public void HandleMangoCollected()
+    {
+        collectedSinceDelivery++;
+
+        // Nếu đủ số lượng và không còn slot post-delivery → đi giao
+        if (collectedSinceDelivery >= deliveryCount && cartTarget != null)
+        {
+            EnterState(ThiefStateId.Deliver);
+        }
+    }
         public ThiefMotor Motor { get; private set; }
         public GardenPlayer Player { get; private set; }
         public ThiefPerception Perception { get; private set; }
@@ -73,6 +110,7 @@ namespace MangoThiefAI
             Register(new ThiefTreeHideState(this));
             Register(new ThiefClimbDownState(this));
             Register(new ThiefReturnToStealState(this));
+        Register(new ThiefDeliverState(this));
             if (GetComponent<gardenOwner>() != null || GetComponent<GardenDog>() != null)
             {
                 Debug.LogError("Put ThiefAI on a separate thief root without gardenOwner or GardenDog.", this);
@@ -84,20 +122,37 @@ namespace MangoThiefAI
         {
             nextWaypoint = 0;
             nextDecision = 0f;
-            if (Player != null) Player.onDamaged.AddListener(OnDamaged);
+            if (Player != null)
+            {
+                Player.onDamaged.AddListener(OnDamaged);
+                Player.onRecovered.AddListener(OnRecovered);
+            }
             EnterState(ThiefStateId.Idle);
         }
         private void OnDamaged() => Perception.RememberDamage();
+        private void OnRecovered()
+        {
+            Perception.RememberDamage();
+            EnterState(ThiefStateId.Flee);
+        }
         private void Update()
         {
             Perception.Tick();
-            if (!Player.isActiveAndEnabled || !Player.IsAlive || !Motor.isActiveAndEnabled)
+            if (!Player.isActiveAndEnabled || !Player.IsAlive || Player.IsIncapacitated || !Motor.isActiveAndEnabled)
             {
                 Climber.Abort();
                 ReturnToIdle();
                 Motor.Stop();
-                if (Motor.isActiveAndEnabled) Motor.Tick(Time.deltaTime, false);
+                if (Motor.isActiveAndEnabled && controller != null && controller.enabled)
+                    Motor.Tick(Time.deltaTime, false);
                 animationDriver.Tick(0f, false, ThiefStateId.Idle);
+
+                if (aiStruggleWhenKnockedOut && (Player.IsKnockedOut || Player.IsCarried) && Time.time >= nextAiStruggleTime)
+                {
+                    nextAiStruggleTime = Time.time + Mathf.Max(0.1f, aiStruggleInterval);
+                    Player.RegisterStruggleInput(aiStruggleNextRight);
+                    aiStruggleNextRight = !aiStruggleNextRight;
+                }
                 return;
             }
             if (!controller.enabled && !Climber.ControlsMovement)
@@ -172,8 +227,12 @@ namespace MangoThiefAI
         }
         internal void DecideMission()
         {
-            if (followTestWaypoints) TryStartNextWaypoint();
-            else if (enableMangoMission && !Inventory.IsFull) EnterState(ThiefStateId.SearchMango);
+            if (followTestWaypoints) { TryStartNextWaypoint(); return; }
+            if (!enableMangoMission) return;
+            // Nếu đủ xoài để giao và có xe đẩy → đi giao
+            if (collectedSinceDelivery >= deliveryCount && postDeliveryRemaining == 2 && cartTarget != null)
+            { EnterState(ThiefStateId.Deliver); return; }
+            if (!Inventory.IsFull) EnterState(ThiefStateId.SearchMango);
         }
         internal void TryStartNextWaypoint()
         {
@@ -193,7 +252,11 @@ namespace MangoThiefAI
         }
         private void OnDisable()
         {
-            if (Player != null) Player.onDamaged.RemoveListener(OnDamaged);
+            if (Player != null)
+            {
+                Player.onDamaged.RemoveListener(OnDamaged);
+                Player.onRecovered.RemoveListener(OnRecovered);
+            }
             current?.Exit();
             current = null;
             if (Climber != null) Climber.Abort();

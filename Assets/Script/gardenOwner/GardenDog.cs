@@ -9,6 +9,9 @@ public class GardenDog : MonoBehaviour
     [Min(0f)] public float detectionRadius = 25f;
     [Min(0.1f)] public float repathInterval = 0.5f;
     [Min(0.1f)] public float lifetime = 20f;
+    [Tooltip("If true, dog never despawns and patrols waypoints when idle.")]
+    public bool persistentGuard;
+    public Vector3[] patrolPoints = new Vector3[0];
     [Min(0.1f)] public float attackRange = 1.6f;
     [Min(0.1f)] public float attackCooldown = 1f;
     [Min(0f)] public float damage = 10f;
@@ -26,6 +29,8 @@ public class GardenDog : MonoBehaviour
     private float nextAttackTime;
     private float verticalSpeed;
     private bool initialized;
+    private int patrolIndex;
+    private float nextPatrolRepathTime;
 
     [Header("Animation")]
     [SerializeField] private Animator animator;
@@ -50,7 +55,8 @@ public class GardenDog : MonoBehaviour
         if (owner != null)
             foreach (Collider sourceCollider in owner.GetComponentsInChildren<Collider>())
                 Physics.IgnoreCollision(controller, sourceCollider);
-        Destroy(gameObject, lifetime);
+        if (!persistentGuard && lifetime > 0f)
+            Destroy(gameObject, lifetime);
     }
 
     private void Update()
@@ -98,6 +104,34 @@ public class GardenDog : MonoBehaviour
                 direction = Vector3.ClampMagnitude(direction, moveSpeed * Time.deltaTime);
             }
         }
+        else if (Target == null && persistentGuard && patrolPoints != null && patrolPoints.Length > 0 && grid != null && grid.isActiveAndEnabled)
+        {
+            if (path.Count == 0 || waypoint >= path.Count || Time.time >= nextPatrolRepathTime)
+            {
+                Vector3 goal = patrolPoints[patrolIndex % patrolPoints.Length];
+                if ((goal - transform.position).sqrMagnitude < 4f)
+                {
+                    patrolIndex = (patrolIndex + 1) % patrolPoints.Length;
+                    goal = patrolPoints[patrolIndex];
+                }
+                grid.TryFindPath(transform.position, goal, path);
+                waypoint = path.Count > 1 ? 1 : 0;
+                nextPatrolRepathTime = Time.time + 2.5f;
+            }
+            while (waypoint < path.Count)
+            {
+                Vector3 offset = path[waypoint] - transform.position;
+                offset.y = 0f;
+                if (offset.sqrMagnitude > 0.25f) break;
+                waypoint++;
+            }
+            if (waypoint < path.Count)
+            {
+                direction = path[waypoint] - transform.position;
+                direction.y = 0f;
+                direction = Vector3.ClampMagnitude(direction, (moveSpeed * 0.65f) * Time.deltaTime);
+            }
+        }
         if (direction.sqrMagnitude > 0.00001f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction),
                 1f - Mathf.Exp(-rotationSpeed * Time.deltaTime));
@@ -135,7 +169,12 @@ public class GardenDog : MonoBehaviour
         foreach (GardenPlayer candidate in GardenPlayer.ActivePlayers)
         {
             if (candidate == null || !candidate.CanBeTargetedBy(owner)) continue;
-            if ((candidate.transform.position - transform.position).sqrMagnitude <= detectionRadius * detectionRadius)
+            var thiefCtrl = candidate.GetComponent<ThiefPlayer.ThiefPlayerController>();
+            float sqrDist = (candidate.transform.position - transform.position).sqrMagnitude;
+            if (thiefCtrl != null && (thiefCtrl.IsHiddenInBush || thiefCtrl.IsPerchedInTree) && sqrDist > 4f)
+                continue;
+            float effectiveRadius = (thiefCtrl != null && thiefCtrl.IsCrouching) ? detectionRadius * 0.65f : detectionRadius;
+            if (sqrDist <= effectiveRadius * effectiveRadius)
                 candidates.Add(candidate);
         }
         candidates.Sort((a, b) => (a.transform.position - transform.position).sqrMagnitude

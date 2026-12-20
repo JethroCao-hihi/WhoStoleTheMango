@@ -58,7 +58,14 @@ namespace MangoThiefAI
             elapsed += deltaTime;
             if (elapsed < Mathf.Max(0.1f, AI.harvestInterval)) return;
             elapsed = 0f;
-            if (!tree.TryHarvest(AI.Inventory, AI.Motor.FeetPosition)) AI.EnterState(ThiefStateId.SearchMango);
+            if (tree.TryHarvest(AI.Inventory, AI.Motor.FeetPosition))
+            {
+                AI.HandleMangoCollected();
+            }
+            else
+            {
+                AI.EnterState(ThiefStateId.SearchMango);
+            }
         }
     }
     public sealed class ThiefHideState : ThiefState

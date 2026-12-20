@@ -25,9 +25,15 @@ namespace MangoThiefAI
         private static void ResetRegistry() => trees.Clear();
         private void Awake()
         {
+            ResetStock();
+        }
+
+        public void ResetStock()
+        {
             MangoCount = Mathf.Clamp(startingMangoes, 0, Mathf.Max(1, capacity));
             nextRegrow = Time.time + regrowInterval;
             RefreshVisuals();
+            onStockChanged.Invoke(MangoCount);
         }
         private void OnEnable() => trees.Add(this);
         private void OnDisable() => trees.Remove(this);

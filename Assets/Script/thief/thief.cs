@@ -1,16 +1,17 @@
 using UnityEngine;
+using ThiefPlayer;
 
+/// <summary>
+/// Convenient alias / entry point for the player thief controller.
+/// </summary>
 public class thief : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        
-    }
+    private ThiefPlayerController controller;
 
-    // Update is called once per frame
-    void Update()
+    private void Awake()
     {
-        
+        controller = GetComponent<ThiefPlayerController>();
+        if (controller == null)
+            controller = gameObject.AddComponent<ThiefPlayerController>();
     }
 }

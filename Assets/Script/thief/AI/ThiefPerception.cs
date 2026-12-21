@@ -42,7 +42,7 @@ namespace MangoThiefAI
         public LayerMask ObstacleMask => motor != null && motor.navigationGrid != null
             ? motor.navigationGrid.obstacleMask : (LayerMask)0;
         private readonly Collider[] overlaps = new Collider[128];
-        private readonly HashSet<int> checkedRoots = new HashSet<int>();
+        private readonly HashSet<Component> checkedRoots = new HashSet<Component>();
         private GardenPlayer player;
         private ThiefMotor motor;
         private gardenOwner focusedOwner;
@@ -101,7 +101,7 @@ namespace MangoThiefAI
                 gardenOwner owner = collider.GetComponentInParent<gardenOwner>();
                 if (owner != null)
                 {
-                    if (!owner.isActiveAndEnabled || !checkedRoots.Add(owner.GetInstanceID())) continue;
+                    if (!owner.isActiveAndEnabled || !checkedRoots.Add(owner)) continue;
                     GardenPlayer health = owner.GetComponent<GardenPlayer>();
                     if (health == null || !health.IsAlive) continue;
                     Vector3 position = owner.transform.position;
@@ -128,7 +128,7 @@ namespace MangoThiefAI
                 else
                 {
                     GardenDog dog = collider.GetComponentInParent<GardenDog>();
-                    if (dog == null || !dog.isActiveAndEnabled || !checkedRoots.Add(dog.GetInstanceID())) continue;
+                    if (dog == null || !dog.isActiveAndEnabled || !checkedRoots.Add(dog)) continue;
                     float distance = Vector3.Distance(transform.position, dog.transform.position);
                     bool chasing = dog.Target == player;
                     // A pursuing dog can be heard barking even when stationary under a tree.

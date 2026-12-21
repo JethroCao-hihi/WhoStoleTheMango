@@ -19,7 +19,7 @@ namespace MangoThiefAI
         private ThiefClimber climber;
         private readonly List<Vector3> path = new List<Vector3>();
         private readonly List<Vector3> probe = new List<Vector3>();
-        private readonly Dictionary<int, float> excludedUntil = new Dictionary<int, float>();
+        private readonly Dictionary<MangoTree, float> excludedUntil = new Dictionary<MangoTree, float>();
 
         private void Awake()
         {
@@ -29,7 +29,7 @@ namespace MangoThiefAI
         }
         public void Exclude(MangoTree tree, float duration)
         {
-            if (tree != null) excludedUntil[tree.GetInstanceID()] = Time.time + duration;
+            if (tree != null) excludedUntil[tree] = Time.time + duration;
         }
         private float PathLength()
         {
@@ -54,7 +54,7 @@ namespace MangoThiefAI
             {
                 if (tree == null || !tree.HasMangoes
                     || (tree.transform.position - transform.position).sqrMagnitude > mangoSearchRadius * mangoSearchRadius
-                    || (excludedUntil.TryGetValue(tree.GetInstanceID(), out float until) && Time.time < until)
+                    || (excludedUntil.TryGetValue(tree, out float until) && Time.time < until)
                     || !perception.CanObserve(tree.HarvestPosition + Vector3.up)) continue;
                 if (++attempts > maxCandidatePaths) break;
                 if (!motor.TryPlan(tree.HarvestPosition, path, out Vector3 sampled)

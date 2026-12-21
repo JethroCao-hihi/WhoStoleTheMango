@@ -80,10 +80,15 @@ namespace Bitgem.VFX.StylisedWater
             if (mesh == null)
             {
                 mesh = meshFilter.sharedMesh;
-                if (mesh == null || mesh.name != "WaterVolume-" + gameObject.GetInstanceID())
+#if UNITY_6000_3_OR_NEWER
+                string expectedName = "WaterVolume-" + gameObject.GetEntityId();
+#else
+                string expectedName = "WaterVolume-" + gameObject.GetInstanceID();
+#endif
+                if (mesh == null || mesh.name != expectedName)
                 {
                     mesh = new UnityEngine.Mesh();
-                    mesh.name = "WaterVolume-" + gameObject.GetInstanceID();
+                    mesh.name = expectedName;
                 }
             }
 

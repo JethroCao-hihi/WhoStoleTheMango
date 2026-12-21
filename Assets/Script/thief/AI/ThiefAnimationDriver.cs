@@ -14,7 +14,9 @@ namespace MangoThiefAI
         private static readonly int Jumping = Animator.StringToHash("isJumping");
         private static readonly int Sitting = Animator.StringToHash("isSitting");
         private static readonly int StandUp = Animator.StringToHash("StandUp");
+        private static readonly int PickFruit = Animator.StringToHash("PickFruit");
         private static readonly int Speed = Animator.StringToHash("Speed");
+        private static readonly int CrouchSpeed = Animator.StringToHash("CrouchSpeed");
         private static readonly int Action = Animator.StringToHash("Action");
         private static readonly int State = Animator.StringToHash("AIState");
 
@@ -26,7 +28,9 @@ namespace MangoThiefAI
         private bool hasJumping;
         private bool hasSitting;
         private bool hasStandUp;
+        private bool hasPickFruit;
         private bool hasSpeed;
+        private bool hasCrouchSpeed;
         private bool hasAction;
         private bool hasState;
 
@@ -40,7 +44,7 @@ namespace MangoThiefAI
         {
             cachedAnimator = animator;
             cachedController = animator != null ? animator.runtimeAnimatorController : null;
-            hasWalk = hasRun = hasCrouch = hasJumping = hasSitting = hasStandUp = hasSpeed = hasAction = hasState = false;
+            hasWalk = hasRun = hasCrouch = hasJumping = hasSitting = hasStandUp = hasPickFruit = hasSpeed = hasCrouchSpeed = hasAction = hasState = false;
             if (cachedController == null) return;
             animator.applyRootMotion = false;
             foreach (AnimatorControllerParameter parameter in animator.parameters)
@@ -55,8 +59,12 @@ namespace MangoThiefAI
                 }
                 if (parameter.nameHash == StandUp && parameter.type == AnimatorControllerParameterType.Trigger)
                     hasStandUp = true;
+                if (parameter.nameHash == PickFruit && parameter.type == AnimatorControllerParameterType.Trigger)
+                    hasPickFruit = true;
                 if (parameter.nameHash == Speed && parameter.type == AnimatorControllerParameterType.Float)
                     hasSpeed = true;
+                if (parameter.nameHash == CrouchSpeed && parameter.type == AnimatorControllerParameterType.Float)
+                    hasCrouchSpeed = true;
                 if (parameter.nameHash == Action && parameter.type == AnimatorControllerParameterType.Int)
                     hasAction = true;
                 if (parameter.nameHash == State && parameter.type == AnimatorControllerParameterType.Int)
@@ -79,6 +87,14 @@ namespace MangoThiefAI
             if (cachedAnimator != animator || cachedController != animator.runtimeAnimatorController)
                 RefreshParameters();
             if (hasStandUp) animator.SetTrigger(StandUp);
+        }
+
+        public void TriggerPickFruit()
+        {
+            if (!isActiveAndEnabled || animator == null) return;
+            if (cachedAnimator != animator || cachedController != animator.runtimeAnimatorController)
+                RefreshParameters();
+            if (hasPickFruit) animator.SetTrigger(PickFruit);
         }
 
         private void Apply(float actualSpeed, bool requestedRun, ThiefStateId state = ThiefStateId.Idle, bool climbing = false,
@@ -105,6 +121,7 @@ namespace MangoThiefAI
             if (hasJumping) animator.SetBool(Jumping, jumping && !climbing && !effectiveSitting);
             if (hasSitting) animator.SetBool(Sitting, effectiveSitting);
             if (hasSpeed) animator.SetFloat(Speed, actualSpeed);
+            if (hasCrouchSpeed) animator.SetFloat(CrouchSpeed, moving ? 1f : 0f);
             if (hasAction) animator.SetInteger(Action, action);
             if (hasState) animator.SetInteger(State, (int)state);
         }

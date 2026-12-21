@@ -407,7 +407,7 @@ namespace ThiefPlayer
             IsMoving = false;
             IsRunning = false;
             if (animationDriver != null)
-                animationDriver.Tick(0f, false, ThiefStateId.Hide, sitting: true);
+                animationDriver.Tick(0f, false, ThiefStateId.Idle, crouching: true, sitting: false);
 
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null && (keyboard.fKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
@@ -530,6 +530,7 @@ namespace ThiefPlayer
             {
                 if (nearestTree.TryHarvest(inventory, transform.position))
                 {
+                    if (animationDriver != null) animationDriver.TriggerPickFruit();
                     Debug.Log($"[ThiefPlayer] Harvested mango! Total in backpack: {inventory.MangoCount}");
                     return true;
                 }

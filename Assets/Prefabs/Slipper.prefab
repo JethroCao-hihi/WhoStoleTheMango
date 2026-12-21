@@ -118,7 +118,6 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 8348508342839702170}
-  - {fileID: 4672248659170691897}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &8348508342839702170
 MonoBehaviour:

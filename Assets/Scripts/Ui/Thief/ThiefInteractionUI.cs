@@ -284,7 +284,7 @@ public sealed class ThiefInteractionUI : MonoBehaviour
         if (!localThief.IsOnTreeForHUD)
         {
             if (cachedTrees == null || cachedTrees.Length == 0)
-                cachedTrees = FindObjectsByType<MangoTree>();
+                cachedTrees = FindObjectsByType<MangoTree>(FindObjectsSortMode.None);
 
             float climbRadiusSqr = localThief.ClimbInteractRadius * localThief.ClimbInteractRadius;
             for (int i = 0; i < cachedTrees.Length; i++)
@@ -306,7 +306,7 @@ public sealed class ThiefInteractionUI : MonoBehaviour
         // 3. Nearby mangoes (tree harvestable vs dropped pickup).
         float harvestRadiusSqr = localThief.HarvestRadius * localThief.HarvestRadius;
         float pickupRadiusSqr = localThief.DroppedMangoPickupRadius * localThief.DroppedMangoPickupRadius;
-        NetworkMango[] mangoes = FindObjectsByType<NetworkMango>();
+        NetworkMango[] mangoes = FindObjectsByType<NetworkMango>(FindObjectsSortMode.None);
 
         for (int i = 0; i < mangoes.Length; i++)
         {

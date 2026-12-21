@@ -242,7 +242,7 @@ namespace GardenOwnerAI.Editor
             canopy.GetComponent<Renderer>().sharedMaterial = leaf;
 
             // MangoTree component
-            MangoTree mango = tree.AddComponent<MangoTree>();
+            MangoThiefAI.MangoTree mango = tree.AddComponent<MangoThiefAI.MangoTree>();
             GameObject harvestPoint = new GameObject("Harvest Point");
             harvestPoint.transform.SetParent(tree.transform, false);
             harvestPoint.transform.localPosition = Vector3.forward * 1.6f;

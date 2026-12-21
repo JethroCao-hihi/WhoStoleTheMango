@@ -3421,14 +3421,14 @@ namespace MangoHeist.Networking
                 return;
 
             DespawnAllOfType<NetworkMango>();
-            DespawnAllOfType<GardenTrap>();
-            DespawnAllOfType<GardenDog>();
-            DespawnAllOfType<SlipperProjectile>();
+            DespawnAllOfType<OnlineGarden.GardenTrap>();
+            DespawnAllOfType<OnlineGarden.GardenDog>();
+            DespawnAllOfType<OnlineGarden.SlipperProjectile>();
         }
 
         private void DespawnAllOfType<T>() where T : NetworkBehaviour
         {
-            T[] instances = FindObjectsByType<T>();
+            T[] instances = FindObjectsByType<T>(FindObjectsSortMode.None);
             for (int i = 0; i < instances.Length; i++)
             {
                 T item = instances[i];

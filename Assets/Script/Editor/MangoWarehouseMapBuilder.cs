@@ -535,7 +535,7 @@ namespace MangoWarehouse.Editor
             hp.transform.SetParent(station.transform);
             hp.transform.position = harvestPos;
 
-            MangoTree mt = station.AddComponent<MangoTree>();
+            MangoThiefAI.MangoTree mt = station.AddComponent<MangoThiefAI.MangoTree>();
             mt.harvestPoint = hp.transform;
             mt.capacity = 6;
             mt.startingMangoes = 6;
@@ -573,8 +573,8 @@ namespace MangoWarehouse.Editor
             }
             SetLayerRecursively(treeObj, obstacleLayer);
 
-            MangoTree mt = treeObj.GetComponent<MangoTree>();
-            if (mt == null) mt = treeObj.AddComponent<MangoTree>();
+            MangoThiefAI.MangoTree mt = treeObj.GetComponent<MangoThiefAI.MangoTree>();
+            if (mt == null) mt = treeObj.AddComponent<MangoThiefAI.MangoTree>();
             if (mt.harvestPoint == null)
             {
                 GameObject hp = new GameObject("HarvestPoint");

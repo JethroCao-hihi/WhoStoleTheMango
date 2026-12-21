@@ -68,7 +68,7 @@ namespace ThiefPlayer
 
         public ThiefHideSpot CurrentHideSpot { get; private set; }
         public ClimbableTree CurrentClimbTree { get; private set; }
-        public MangoTree NearestHarvestableTree { get; private set; }
+        public MangoThiefAI.MangoTree NearestHarvestableTree { get; private set; }
 
         private CharacterController controller;
         private GardenPlayer player;
@@ -525,7 +525,7 @@ namespace ThiefPlayer
 
         private bool TryHarvestNearestTree()
         {
-            MangoTree nearestTree = FindNearestHarvestableTree(out _);
+            MangoThiefAI.MangoTree nearestTree = FindNearestHarvestableTree(out _);
             if (nearestTree != null && inventory != null && !inventory.IsFull)
             {
                 if (nearestTree.TryHarvest(inventory, transform.position))
@@ -537,11 +537,11 @@ namespace ThiefPlayer
             return false;
         }
 
-        private MangoTree FindNearestHarvestableTree(out float nearestDist)
+        private MangoThiefAI.MangoTree FindNearestHarvestableTree(out float nearestDist)
         {
-            MangoTree nearest = null;
+            MangoThiefAI.MangoTree nearest = null;
             nearestDist = interactionRange;
-            foreach (MangoTree tree in MangoTree.ActiveTrees)
+            foreach (MangoThiefAI.MangoTree tree in MangoThiefAI.MangoTree.ActiveTrees)
             {
                 if (tree == null || !tree.HasMangoes) continue;
                 float effectiveRange = Mathf.Max(interactionRange, tree.interactionRange);

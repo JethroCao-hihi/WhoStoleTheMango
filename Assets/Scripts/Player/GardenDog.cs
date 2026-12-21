@@ -1,7 +1,9 @@
-    using System.Collections.Generic;
+using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
+namespace OnlineGarden
+{
 [DisallowMultipleComponent]
 [RequireComponent(typeof(CharacterController))]
 public class GardenDog : NetworkBehaviour
@@ -168,4 +170,5 @@ public class GardenDog : NetworkBehaviour
         return !Physics.Linecast(transform.position + Vector3.up * 0.5f,
             Target.transform.position + Vector3.up * 0.5f, grid.obstacleMask, QueryTriggerInteraction.Ignore);
     }
+}
 }

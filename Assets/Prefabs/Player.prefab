@@ -113,6 +113,7 @@ GameObject:
   - component: {fileID: 5710805096029388715}
   - component: {fileID: 3820177528890683668}
   - component: {fileID: 6878755508175255616}
+  - component: {fileID: 6014108725587752029}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -187,9 +188,9 @@ MonoBehaviour:
   - {fileID: 3322674628984600678}
   - {fileID: 6266551414294288547}
   - {fileID: 450541702001699586}
-  - {fileID: 5710805096029388715}
   - {fileID: 3820177528890683668}
   - {fileID: 6878755508175255616}
+  - {fileID: 6014108725587752029}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &3614609854693066452
 MonoBehaviour:
@@ -289,6 +290,10 @@ MonoBehaviour:
   rescueRadius: 2
   rescueDuration: 5
   rescueProtectionDuration: 3
+  carryInteractRadius: 2
+  captureInteractRadius: 2.5
+  captureDeathDuration: 45
+  carryPoint: {fileID: 0}
   climbSpeed: 3
   climbInteractRadius: 2
   climbArrivalThreshold: 0.05
@@ -337,9 +342,13 @@ MonoBehaviour:
     RawValue: 0
   _IsRescuing:
     RawValue: 0
+  _IsBeingCarried:
+    RawValue: 0
   _InteractionProgress: 0
   _RescueProtectionRemaining: 0
   _IsDowned:
+    RawValue: 0
+  _IsDead:
     RawValue: 0
 --- !u!114 &5071777113577127102
 MonoBehaviour:
@@ -355,6 +364,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NetworkPlayerData
   _MangoCount: 0
   _DepositedMangoCount: 0
+  _HarvestedMangoCount: 0
 --- !u!114 &3322674628984600678
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -472,6 +482,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GardenPlayer
   maxHealth: 100
+  knockoutOnZeroHealth: 1
+  knockoutDuration: 12
+  struggleBoostPerPress: 0.75
+  recoveryHealthPercent: 0.6
+  wakeUpOwnerStunDuration: 3
+  wakeUpStunRadius: 5
   onDamaged:
     m_PersistentCalls:
       m_Calls: []
@@ -481,7 +497,21 @@ MonoBehaviour:
   onRooted:
     m_PersistentCalls:
       m_Calls: []
-  _Health: 0
+  onStunned:
+    m_PersistentCalls:
+      m_Calls: []
+  onKnockedOut:
+    m_PersistentCalls:
+      m_Calls: []
+  onPickedUp:
+    m_PersistentCalls:
+      m_Calls: []
+  onTiedToTree:
+    m_PersistentCalls:
+      m_Calls: []
+  onRecovered:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!114 &3820177528890683668
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -497,7 +527,7 @@ MonoBehaviour:
   trapPrefab: {fileID: 3672256066107442405, guid: 85d8c30c39ca284479b2bef1d94e5a42, type: 3}
   dogPrefab: {fileID: 8213461385910861756, guid: fcd060def3b281d45b9000db910b1bc9, type: 3}
   slipperPrefab: {fileID: 6824850574240798771, guid: 01039b427ee6d834883129b3d4515687, type: 3}
-  navigationGrid: {fileID: 8345547189048904325, guid: fa84b15758292b24594d2750789943ad, type: 3}
+  navigationGrid: {fileID: 0}
   throwPoint: {fileID: 1700007820177920727}
   groundMask:
     serializedVersion: 2
@@ -522,6 +552,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ThiefCardUpgrade
   _HasSelectedCard:
     RawValue: 0
+--- !u!114 &6014108725587752029
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2418496789330902522}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 414a1f00f5784094ca86b1e63d06152f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OnlineGarden.GardenPlayer
+  maxHealth: 100
+  onDamaged:
+    m_PersistentCalls:
+      m_Calls: []
+  onDied:
+    m_PersistentCalls:
+      m_Calls: []
+  onRooted:
+    m_PersistentCalls:
+      m_Calls: []
+  _Health: 0
 --- !u!1 &3545592458078596366
 GameObject:
   m_ObjectHideFlags: 0

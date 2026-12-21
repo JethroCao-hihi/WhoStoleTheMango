@@ -73,7 +73,7 @@ public class MangoDeliveryPoint : MonoBehaviour
 
     private int GetTeamDepositedTotal(NetworkRunner targetRunner)
     {
-        NetworkPlayerData[] players = FindObjectsByType<NetworkPlayerData>();
+        NetworkPlayerData[] players = FindObjectsByType<NetworkPlayerData>(FindObjectsSortMode.None);
 
         int total = 0;
 

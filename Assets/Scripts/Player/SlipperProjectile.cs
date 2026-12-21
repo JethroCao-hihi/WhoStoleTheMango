@@ -1,6 +1,8 @@
 using UnityEngine;
 using Fusion;
 
+namespace OnlineGarden
+{
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody), typeof(BoxCollider))]
 public class SlipperProjectile : NetworkBehaviour
@@ -67,4 +69,5 @@ public class SlipperProjectile : NetworkBehaviour
         if (Object != null && Object.IsValid) Runner.Despawn(Object);
         else Destroy(gameObject);
     }
+}
 }

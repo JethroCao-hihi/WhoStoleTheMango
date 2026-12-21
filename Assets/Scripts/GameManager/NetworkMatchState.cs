@@ -100,7 +100,7 @@ namespace Assets.Scripts.GameManager
             if (runner == null || !runner.IsRunning) return null;
 
             NetworkMatchState found = null;
-            NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+            NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>(FindObjectsSortMode.None);
 
             foreach (NetworkMatchState candidate in states)
             {
@@ -439,7 +439,7 @@ namespace Assets.Scripts.GameManager
                 return;
             }
 
-            NetworkPlayerController[] players = FindObjectsByType<NetworkPlayerController>();
+            NetworkPlayerController[] players = FindObjectsByType<NetworkPlayerController>(FindObjectsSortMode.None);
             for (int i = 0; i < players.Length; i++)
             {
                 NetworkPlayerController player = players[i];
@@ -500,7 +500,7 @@ namespace Assets.Scripts.GameManager
 
             int deposited = 0;
             int harvested = 0;
-            NetworkPlayerData[] allData = FindObjectsByType<NetworkPlayerData>();
+            NetworkPlayerData[] allData = FindObjectsByType<NetworkPlayerData>(FindObjectsSortMode.None);
             for (int i = 0; i < allData.Length; i++)
             {
                 NetworkPlayerData data = allData[i];

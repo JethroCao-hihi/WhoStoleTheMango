@@ -38,7 +38,7 @@ public static class RoleHUDUtility
         localPlayer = null;
         localRoleState = null;
 
-        NetworkPlayerRoleState[] roleStates = Object.FindObjectsByType<NetworkPlayerRoleState>();
+        NetworkPlayerRoleState[] roleStates = Object.FindObjectsByType<NetworkPlayerRoleState>(FindObjectsSortMode.None);
         foreach (NetworkPlayerRoleState candidate in roleStates)
         {
             if (!IsValidNetworkObject(candidate))
@@ -73,7 +73,7 @@ public static class RoleHUDUtility
         if (runner == null || !runner.IsRunning)
             return;
 
-        NetworkPlayerController[] players = Object.FindObjectsByType<NetworkPlayerController>();
+        NetworkPlayerController[] players = Object.FindObjectsByType<NetworkPlayerController>(FindObjectsSortMode.None);
         foreach (NetworkPlayerController candidate in players)
         {
             if (!IsValidNetworkObject(candidate) || candidate.Runner != runner)
@@ -115,7 +115,7 @@ public static class RoleHUDUtility
         if (runner == null || !runner.IsRunning)
             return;
 
-        NetworkPlayerData[] allData = Object.FindObjectsByType<NetworkPlayerData>();
+        NetworkPlayerData[] allData = Object.FindObjectsByType<NetworkPlayerData>(FindObjectsSortMode.None);
         foreach (NetworkPlayerData data in allData)
         {
             if (!IsValidNetworkObject(data) || data.Runner != runner)

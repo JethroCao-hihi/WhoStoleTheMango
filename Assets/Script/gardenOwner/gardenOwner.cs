@@ -394,7 +394,7 @@ public class gardenOwner : MonoBehaviour
         approachPosition = fromPosition;
         float bestDistSqr = float.PositiveInfinity;
 
-        foreach (MangoTree tree in MangoTree.ActiveTrees)
+        foreach (MangoThiefAI.MangoTree tree in MangoThiefAI.MangoTree.ActiveTrees)
         {
             if (tree == null || !tree.isActiveAndEnabled) continue;
             float distSqr = (tree.transform.position - fromPosition).sqrMagnitude;

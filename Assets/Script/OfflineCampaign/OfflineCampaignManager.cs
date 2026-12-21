@@ -60,6 +60,8 @@ namespace OfflineCampaign
         public bool useSeparateLevelScenes = true;
         [Tooltip("If true, keep level-specific lighting/atmosphere edited in this scene instead of overriding on Start.")]
         public bool preserveSceneLighting = true;
+        [Tooltip("Name of the main menu scene to return to.")]
+        public string mainMenuSceneName = "MenuScene";
         public bool openLevelSelectOnStart = false;
 
         public CampaignMatchState MatchState { get; private set; } = CampaignMatchState.LevelSelect;
@@ -247,7 +249,7 @@ namespace OfflineCampaign
             ClearTemporaryObjects();
 
             // 1. Reset Mango Trees & Cart
-            foreach (MangoTree tree in MangoTree.ActiveTrees)
+            foreach (MangoThiefAI.MangoTree tree in MangoThiefAI.MangoTree.ActiveTrees)
                 if (tree != null) tree.ResetStock();
             if (thiefCart != null) thiefCart.ResetCart();
 
@@ -667,6 +669,10 @@ namespace OfflineCampaign
                     PlayerPrefs.Save();
                 }
             }
+            if (GUI.Button(new Rect(panel.x + panel.width - 350f, btnY, 156f, 32f), "Về Menu chính", buttonStyle))
+            {
+                ReturnToMainMenu();
+            }
             if (GUI.Button(new Rect(panel.x + panel.width - 180f, btnY, 160f, 32f), "Tiếp tục màn này", buttonStyle))
             {
                 ResumeGame();
@@ -676,7 +682,7 @@ namespace OfflineCampaign
         private void DrawPauseUI()
         {
             OfflineLevelConfig cfg = CurrentConfig;
-            Rect panel = new Rect((Screen.width - 380f) * 0.5f, (Screen.height - 260f) * 0.5f, 380f, 260f);
+            Rect panel = new Rect((Screen.width - 380f) * 0.5f, (Screen.height - 304f) * 0.5f, 380f, 304f);
             DrawRect(panel, new Color(0.08f, 0.11f, 0.16f, 0.95f));
 
             GUI.Label(new Rect(panel.x, panel.y + 18f, panel.width, 32f),
@@ -690,6 +696,15 @@ namespace OfflineCampaign
                 StartLevel(CurrentLevelIndex);
             if (GUI.Button(new Rect(panel.x + 60f, panel.y + 200f, 260f, 36f), "Về bảng chọn 10 màn", buttonStyle))
                 OpenLevelSelect();
+            if (GUI.Button(new Rect(panel.x + 60f, panel.y + 244f, 260f, 36f), "Về Menu chính", buttonStyle))
+                ReturnToMainMenu();
+        }
+
+        private void ReturnToMainMenu()
+        {
+            Time.timeScale = 1f;
+            if (!string.IsNullOrEmpty(mainMenuSceneName))
+                SceneManager.LoadScene(mainMenuSceneName);
         }
 
         private void DrawResultUI(bool victory)

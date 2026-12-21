@@ -5,6 +5,8 @@ using UnityEngine;
 using UnityEngine.Events;
 using Assets.Scripts.GameManager;
 
+namespace OnlineGarden
+{
 /// <summary>
 /// Attach to the root of every player that dogs and skills can target.
 /// </summary>
@@ -191,4 +193,5 @@ public class GardenPlayer : NetworkBehaviour
 
         onRooted.Invoke();
     }
+}
 }

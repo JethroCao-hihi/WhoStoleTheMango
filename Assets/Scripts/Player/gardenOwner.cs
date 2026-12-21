@@ -2,6 +2,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Fusion;
 
+namespace OnlineGarden
+{
 [DisallowMultipleComponent]
 [RequireComponent(typeof(CharacterController), typeof(GardenPlayer))]
 public class gardenOwner : MonoBehaviour
@@ -174,4 +176,5 @@ public class gardenOwner : MonoBehaviour
         verticalSpeed = 0f;
         UpdateAnimator();
     }
+}
 }

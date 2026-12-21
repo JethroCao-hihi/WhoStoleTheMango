@@ -296,7 +296,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
 
     private bool TryBindExistingLocalPlayer()
     {
-        NetworkPlayerRoleState[] roleStates = FindObjectsByType<NetworkPlayerRoleState>();
+        NetworkPlayerRoleState[] roleStates = FindObjectsByType<NetworkPlayerRoleState>(FindObjectsSortMode.None);
         foreach (NetworkPlayerRoleState candidate in roleStates)
         {
             if (!IsValidLocalRoleState(candidate))
@@ -372,7 +372,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
         if (targetRunner == null || !targetRunner.IsRunning)
             return;
 
-        NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+        NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>(FindObjectsSortMode.None);
         foreach (NetworkMatchState candidate in states)
         {
             if (candidate == null ||

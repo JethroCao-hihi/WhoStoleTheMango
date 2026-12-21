@@ -216,7 +216,6 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 1692557693640243429}
-  - {fileID: 6829990279540194324}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &6829990279540194324
 MonoBehaviour:
@@ -234,6 +233,8 @@ MonoBehaviour:
   detectionRadius: 25
   repathInterval: 0.5
   lifetime: 20
+  persistentGuard: 0
+  patrolPoints: []
   attackRange: 1.6
   attackCooldown: 1
   damage: 10

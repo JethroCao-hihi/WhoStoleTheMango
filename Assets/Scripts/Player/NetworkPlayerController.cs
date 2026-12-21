@@ -4,7 +4,7 @@ using Assets.Scripts.GameManager;
 using Fusion;
 using UnityEngine;
 
-[RequireComponent(typeof(CharacterController), typeof(GardenPlayer))]
+[RequireComponent(typeof(CharacterController), typeof(OnlineGarden.GardenPlayer))]
 public class NetworkPlayerController : NetworkBehaviour
 {
     [Header("Thief movement - GDD")]
@@ -129,7 +129,7 @@ public class NetworkPlayerController : NetworkBehaviour
     private NetworkPlayerSoundState soundState;
     private NetworkPlayerRoleState roleState;
     private NetworkMatchState matchState;
-    private GardenPlayer gardenPlayer;
+    private OnlineGarden.GardenPlayer gardenPlayer;
 
     private float verticalVelocity;
     private float harvestElapsed;
@@ -209,7 +209,7 @@ public class NetworkPlayerController : NetworkBehaviour
         if (playerData == null) playerData = GetComponent<NetworkPlayerData>();
         if (soundState == null) soundState = GetComponent<NetworkPlayerSoundState>();
         if (roleState == null) roleState = GetComponent<NetworkPlayerRoleState>();
-        if (gardenPlayer == null) gardenPlayer = GetComponent<GardenPlayer>();
+        if (gardenPlayer == null) gardenPlayer = GetComponent<OnlineGarden.GardenPlayer>();
         if (thiefCardUpgrade == null) thiefCardUpgrade = GetComponent<ThiefCardUpgrade>();
         if (carryPoint == null)
             carryPoint = transform.Find("CarryPoint");
@@ -1603,7 +1603,7 @@ public class NetworkPlayerController : NetworkBehaviour
         }
 
         Vector3 referencePos = mangoTarget != null ? mangoTarget.transform.position : transform.position;
-        MangoTree[] trees = FindObjectsByType<MangoTree>();
+        MangoTree[] trees = FindObjectsByType<MangoTree>(FindObjectsSortMode.None);
         MangoTree nearest = null;
         float maxRadius = harvestRadius + 5f;
         float nearestSqr = maxRadius * maxRadius;
@@ -1714,7 +1714,7 @@ public class NetworkPlayerController : NetworkBehaviour
         return path;
     }
 
-    private bool CanProcessOwnerHit(GardenPlayer attacker)
+    private bool CanProcessOwnerHit(OnlineGarden.GardenPlayer attacker)
     {
         CacheComponents();
 
@@ -1747,7 +1747,7 @@ public class NetworkPlayerController : NetworkBehaviour
     }
 
     // Trả về true nếu OneHitGuard đã chặn hoàn toàn đòn đánh.
-    public bool TryBlockOwnerHit(GardenPlayer attacker)
+    public bool TryBlockOwnerHit(OnlineGarden.GardenPlayer attacker)
     {
         if (!CanProcessOwnerHit(attacker))
             return false;
@@ -1770,7 +1770,7 @@ public class NetworkPlayerController : NetworkBehaviour
     }
 
     // Đăng ký đòn đánh không bị OneHitGuard chặn.
-    public bool RegisterOwnerHit(GardenPlayer attacker)
+    public bool RegisterOwnerHit(OnlineGarden.GardenPlayer attacker)
     {
         if (!CanProcessOwnerHit(attacker))
             return false;

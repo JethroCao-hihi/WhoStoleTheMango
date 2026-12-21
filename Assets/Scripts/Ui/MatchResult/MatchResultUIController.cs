@@ -135,7 +135,7 @@ public sealed class MatchResultUIController : MonoBehaviour
         if (localRoleState == null || !RoleHUDUtility.IsValidNetworkObject(localRoleState) ||
             !localRoleState.Object.HasInputAuthority)
         {
-            NetworkPlayerRoleState[] roleStates = FindObjectsByType<NetworkPlayerRoleState>();
+            NetworkPlayerRoleState[] roleStates = FindObjectsByType<NetworkPlayerRoleState>(FindObjectsSortMode.None);
             foreach (NetworkPlayerRoleState candidate in roleStates)
             {
                 if (RoleHUDUtility.IsValidNetworkObject(candidate) &&
@@ -156,7 +156,7 @@ public sealed class MatchResultUIController : MonoBehaviour
             }
             else
             {
-                NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+                NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>(FindObjectsSortMode.None);
                 foreach (NetworkMatchState candidate in states)
                 {
                     if (RoleHUDUtility.IsValidNetworkObject(candidate))

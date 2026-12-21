@@ -2,14 +2,14 @@ using Fusion;
 using UnityEngine;
 
 [DisallowMultipleComponent]
-[RequireComponent(typeof(NetworkPlayerController), typeof(GardenPlayer))]
+[RequireComponent(typeof(NetworkPlayerController), typeof(OnlineGarden.GardenPlayer))]
 public sealed class NetworkGardenOwner : NetworkBehaviour
 {
     [Header("Fusion prefabs")]
     [SerializeField] private NetworkObject trapPrefab;
     [SerializeField] private NetworkObject dogPrefab;
     [SerializeField] private NetworkObject slipperPrefab;
-    [SerializeField] private AStarGrid navigationGrid;
+    [SerializeField] private OnlineGarden.AStarGrid navigationGrid;
     [SerializeField] private Transform throwPoint;
     [SerializeField] private LayerMask groundMask = ~0;
     [SerializeField, Min(0f)] private float placementDistance = 1.5f;
@@ -25,7 +25,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [Networked] private TickTimer SlipperCooldownTimer { get; set; }
 
     private NetworkPlayerController playerController;
-    private GardenPlayer gardenPlayer;
+    private OnlineGarden.GardenPlayer gardenPlayer;
 
     public float TrapCooldownDuration => trapCooldown;
     public float DogCooldownDuration => dogCooldown;
@@ -43,13 +43,13 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     private void Awake()
     {
         playerController = GetComponent<NetworkPlayerController>();
-        gardenPlayer = GetComponent<GardenPlayer>();
+        gardenPlayer = GetComponent<OnlineGarden.GardenPlayer>();
     }
 
     public override void Spawned()
     {
         if (navigationGrid == null)
-            navigationGrid = FindFirstObjectByType<AStarGrid>();
+            navigationGrid = FindFirstObjectByType<OnlineGarden.AStarGrid>();
 
         if (Object != null && Object.HasStateAuthority)
         {
@@ -84,7 +84,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
 
         NetworkObject spawned = Runner.Spawn(trapPrefab, hit.point + hit.normal * 0.03f,
             Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation);
-        GardenTrap trap = spawned.GetComponent<GardenTrap>();
+        OnlineGarden.GardenTrap trap = spawned.GetComponent<OnlineGarden.GardenTrap>();
         if (trap != null) trap.Initialize(Object);
         TrapCooldownTimer = trapCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, trapCooldown)
@@ -99,7 +99,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         if (!navigationGrid.TryGetWalkablePosition(requested, 2f, out Vector3 spawn)) return;
 
         ActiveDog = Runner.Spawn(dogPrefab, spawn + Vector3.up * 0.05f, transform.rotation);
-        GardenDog dog = ActiveDog.GetComponent<GardenDog>();
+        OnlineGarden.GardenDog dog = ActiveDog.GetComponent<OnlineGarden.GardenDog>();
         if (dog != null) dog.Initialize(gardenPlayer, navigationGrid);
         DogCooldownTimer = dogCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, dogCooldown)
@@ -111,7 +111,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         if (slipperPrefab == null || !SlipperCooldownTimer.ExpiredOrNotRunning(Runner)) return;
         Vector3 origin = throwPoint != null ? throwPoint.position : transform.position + Vector3.up * 1.3f;
         NetworkObject spawned = Runner.Spawn(slipperPrefab, origin, transform.rotation);
-        SlipperProjectile slipper = spawned.GetComponent<SlipperProjectile>();
+        OnlineGarden.SlipperProjectile slipper = spawned.GetComponent<OnlineGarden.SlipperProjectile>();
         if (slipper != null)
             slipper.Initialize(Object, transform.forward * throwSpeed + Vector3.up * throwUpSpeed);
         SlipperCooldownTimer = slipperCooldown > 0f

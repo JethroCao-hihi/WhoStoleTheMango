@@ -196,7 +196,7 @@ namespace GardenOwnerAI
             }
 
             // 2. Otherwise dynamically patrol around mango trees
-            List<MangoTree> trees = new List<MangoTree>(MangoTree.ActiveTrees);
+            List<MangoThiefAI.MangoTree> trees = new List<MangoThiefAI.MangoTree>(MangoThiefAI.MangoTree.ActiveTrees);
             if (trees.Count > 0)
             {
                 currentWaypointIndex = (currentWaypointIndex + 1) % trees.Count;

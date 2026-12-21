@@ -153,7 +153,7 @@ namespace Assets.Scripts.GameManager
 
         private static NetworkMatchState FindActiveMatchState()
         {
-            NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+            NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>(FindObjectsSortMode.None);
             foreach (NetworkMatchState state in states)
             {
                 if (state != null && state.Object != null && state.Object.IsValid)

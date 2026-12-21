@@ -1,6 +1,8 @@
 using UnityEngine;
 using Fusion;
 
+namespace OnlineGarden
+{
 [DisallowMultipleComponent]
 [RequireComponent(typeof(SphereCollider), typeof(Rigidbody))]
 public class GardenTrap : NetworkBehaviour
@@ -64,4 +66,5 @@ public class GardenTrap : NetworkBehaviour
         if (Object != null && Object.IsValid) Runner.Despawn(Object);
         else Destroy(gameObject);
     }
+}
 }

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+namespace OnlineGarden
+{
 /// <summary>A* over a world-aligned XZ grid, sampled onto ground colliders.</summary>
 [DisallowMultipleComponent]
 public class AStarGrid : MonoBehaviour
@@ -209,4 +211,5 @@ public class AStarGrid : MonoBehaviour
             Gizmos.DrawCube(cell.position, new Vector3(spacing * 0.9f, 0.05f, spacing * 0.9f));
         }
     }
+}
 }

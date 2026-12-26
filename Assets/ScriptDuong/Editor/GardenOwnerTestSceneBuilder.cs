@@ -27,7 +27,8 @@ namespace ScriptDuong.EditorTools
         private const string RopePrefabPath = "Assets/Resources/RopeTie.prefab";
 
         private const string MangoTreePrefabPath = "Assets/Prefabs/Meshy_AI_Mango_Tree_20261104_texture.prefab";
-        private const string MangoFruitPrefabPath = "Assets/Prefabs/xoai.prefab";
+        private const string MangoFruitPrefabPath = "Assets/Prefabs/Mango/source/base/base.obj";
+        private const string MangoFruitMatPath = "Assets/Prefabs/Mango/Materials/texture_diffuse.mat";
         private const string Bush1PrefabPath = "Assets/Sprite/BuildMap/Idyllic Fantasy Nature/Prefabs/Bush_01_01.prefab";
         private const string Bush2PrefabPath = "Assets/Sprite/BuildMap/Idyllic Fantasy Nature/Prefabs/Bush_02_01.prefab";
         private const string CartFbxPath = "Assets/Sprite/old-wooden-cart/source/Telega 2.fbx";
@@ -377,6 +378,7 @@ namespace ScriptDuong.EditorTools
             mangoTree.regrowInterval = 14f;
 
             GameObject[] fruits = new GameObject[6];
+            Material fruitMat = AssetDatabase.LoadAssetAtPath<Material>(MangoFruitMatPath);
             for (int i = 0; i < 6; i++)
             {
                 float ang = i * 60f * Mathf.Deg2Rad;
@@ -390,6 +392,11 @@ namespace ScriptDuong.EditorTools
                         UnityEngine.Object.DestroyImmediate(c);
                     foreach (Rigidbody rb in f.GetComponentsInChildren<Rigidbody>(true))
                         UnityEngine.Object.DestroyImmediate(rb);
+                    if (fruitMat != null)
+                    {
+                        foreach (Renderer r in f.GetComponentsInChildren<Renderer>(true))
+                            r.sharedMaterial = fruitMat;
+                    }
                     f.transform.localScale = Vector3.one * 0.35f;
                 }
                 else

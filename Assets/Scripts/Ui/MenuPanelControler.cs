@@ -113,9 +113,12 @@ namespace MangoHeist.UI
             if (hostRoomInfoText == null)
                 return;
 
-            hostRoomInfoText.text = PhotonLobbyManager.UseTwoPlayerDemo
-                ? "Map: Mango Orchard\nMaximum players: 2\nMode: 1 OrchardOwner + 1 Thief"
-                : "Map: Mango Orchard\nMaximum players: 5\nMode: 1 OrchardOwner + 4 Thieves";
+            int maxPlayers = PhotonLobbyManager.RequiredPlayers;
+            int owners = PhotonLobbyManager.RequiredOwners;
+            int thieves = PhotonLobbyManager.RequiredThieves;
+            string thiefLabel = thieves == 1 ? "Thief" : "Thieves";
+            hostRoomInfoText.text =
+                $"Map: Mango Orchard\nMaximum players: {maxPlayers}\nMode: {owners} OrchardOwner + {thieves} {thiefLabel}";
         }
 
         // Main Menu navigation

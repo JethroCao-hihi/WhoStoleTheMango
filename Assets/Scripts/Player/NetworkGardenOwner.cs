@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
@@ -13,6 +14,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [SerializeField] private Transform throwPoint;
     [SerializeField] private LayerMask groundMask = ~0;
     [SerializeField, Min(0f)] private float placementDistance = 1.5f;
+    [SerializeField, Min(1)] private int maxActiveTraps = 3;
     [SerializeField, Min(0f)] private float trapCooldown = 5f;
     [SerializeField, Min(0f)] private float dogCooldown = 15f;
     [SerializeField, Min(0f)] private float slipperCooldown = 1f;
@@ -23,9 +25,11 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [Networked] private TickTimer TrapCooldownTimer { get; set; }
     [Networked] private TickTimer DogCooldownTimer { get; set; }
     [Networked] private TickTimer SlipperCooldownTimer { get; set; }
+    [Networked] private NetworkButtons PreviousButtons { get; set; }
 
     private NetworkPlayerController playerController;
     private OnlineGarden.GardenPlayer gardenPlayer;
+    private readonly List<NetworkObject> spawnedTraps = new();
 
     public float TrapCooldownDuration => trapCooldown;
     public float DogCooldownDuration => dogCooldown;
@@ -56,6 +60,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
             TrapCooldownTimer = default;
             DogCooldownTimer = default;
             SlipperCooldownTimer = default;
+            PreviousButtons = default;
         }
     }
 
@@ -65,8 +70,8 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
             !gardenPlayer.CanMove || !GetInput(out NetworkPlayerInput input))
             return;
 
-        NetworkButtons previous = default;
-        NetworkButtons pressed = input.Buttons.GetPressed(previous);
+        NetworkButtons pressed = input.Buttons.GetPressed(PreviousButtons);
+        PreviousButtons = input.Buttons;
         if (pressed.IsSet(PlayerInputButton.GardenTrap))
             TrySpawnTrap();
         if (pressed.IsSet(PlayerInputButton.GardenDog))
@@ -82,10 +87,22 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 5f, groundMask,
             QueryTriggerInteraction.Ignore)) return;
 
+        spawnedTraps.RemoveAll(t => t == null || !t.IsValid);
+        int trapLimit = Mathf.Max(1, maxActiveTraps);
+        while (spawnedTraps.Count >= trapLimit)
+        {
+            NetworkObject oldest = spawnedTraps[0];
+            spawnedTraps.RemoveAt(0);
+            if (oldest != null && oldest.IsValid && oldest.HasStateAuthority)
+                Runner.Despawn(oldest);
+        }
+
         NetworkObject spawned = Runner.Spawn(trapPrefab, hit.point + hit.normal * 0.03f,
             Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation);
         OnlineGarden.GardenTrap trap = spawned.GetComponent<OnlineGarden.GardenTrap>();
         if (trap != null) trap.Initialize(Object);
+        if (spawned != null && spawned.IsValid)
+            spawnedTraps.Add(spawned);
         TrapCooldownTimer = trapCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, trapCooldown)
             : default;

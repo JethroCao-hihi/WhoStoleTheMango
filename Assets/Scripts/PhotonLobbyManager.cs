@@ -56,9 +56,9 @@ namespace MangoHeist.Networking
         private const float LobbyReturnAckTimeoutSeconds = 15f;
         private const string MenuSceneName = "MenuScene";
         private const string LobbySceneName = "LobbyScene";
-        private const string LobbyScenePath = "Assets/Scenes/LobbyScene.unity";
+        private const string LobbyScenePath = "Assets/Scenes/phan MInh/LobbyScene.unity";
         private const string GameSceneName = "GameScene";
-        private const string GameScenePath = "Assets/Scenes/GameScene.unity";
+        private const string GameScenePath = "Assets/Scenes/phan MInh/GameScene.unity";
         private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         // Protocol v5 adds per-client build identity and the complete locally
         // observed roster to readiness diagnostics. Bump this whenever wire

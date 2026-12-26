@@ -30,6 +30,7 @@ namespace Assets.Scripts.GameManager
         public static event System.Action<NetworkMatchState, int> ThiefEliminated;
         public static event System.Action<NetworkMatchState, int, int> TeamMangoGoalReached;
         public static event System.Action<NetworkMatchState, string> EscapeExitAvailable;
+        public static event System.Action<NetworkMatchState, Vector3> TrapAlarmTriggered;
         public static event System.Action<NetworkMatchState> ReturnToLobbyRequested;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -42,6 +43,7 @@ namespace Assets.Scripts.GameManager
             ThiefEliminated = null;
             TeamMangoGoalReached = null;
             EscapeExitAvailable = null;
+            TrapAlarmTriggered = null;
             ReturnToLobbyRequested = null;
         }
 
@@ -640,6 +642,14 @@ namespace Assets.Scripts.GameManager
             RPC_NotifyEscapeExitAvailable(exitLocationDescription ?? string.Empty);
         }
 
+        public void BroadcastTrapAlarmTriggered(Vector3 alarmPosition)
+        {
+            if (!HasStateAuthority || !RunnerIsRunning || Phase != NetworkMatchPhase.Playing)
+                return;
+
+            RPC_NotifyTrapAlarmTriggered(alarmPosition);
+        }
+
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_NotifyTreeHarvestStarted(string treeName)
         {
@@ -680,6 +690,13 @@ namespace Assets.Scripts.GameManager
         {
             if (Object != null && Object.IsValid)
                 ThiefEliminated?.Invoke(this, eliminatedPlayerId);
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_NotifyTrapAlarmTriggered(Vector3 alarmPosition)
+        {
+            if (Object != null && Object.IsValid)
+                TrapAlarmTriggered?.Invoke(this, alarmPosition);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

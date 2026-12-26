@@ -260,6 +260,7 @@ public class ThiefCardSelectionUI : MonoBehaviour
 
         if (!localUpgrade.IsCardAvailable(card))
         {
+            GameAudioManager.Play2D(GameSoundId.UiError);
             Debug.LogWarning($"[Card UI] Card {card} has already been selected by another Thief.");
             RefreshCardButtons();
             RefreshSelectionStatus();
@@ -269,9 +270,15 @@ public class ThiefCardSelectionUI : MonoBehaviour
         bool requestSent = localUpgrade.RequestSelectCard(card);
 
         if (requestSent)
+        {
+            GameAudioManager.Play2D(GameSoundId.UiCardSelect);
             Debug.Log($"[Card UI] Sent selection request: {card}");
+        }
         else
+        {
+            GameAudioManager.Play2D(GameSoundId.UiError);
             Debug.LogWarning($"[Card UI] Failed to send selection request: {card}");
+        }
     }
 
     private bool CanSelectCard()

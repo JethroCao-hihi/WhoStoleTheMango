@@ -45,6 +45,8 @@ public class MangoDeliveryPoint : MonoBehaviour
         if (deposited <= 0)
             return;
 
+        GameAudioManager.Play3D(GameSoundId.ThiefMangoDeliver, transform.position);
+
         int teamTotal = GetTeamDepositedTotal(playerData.Runner);
 
         Debug.Log(

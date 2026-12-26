@@ -113,6 +113,7 @@ public sealed class ThiefNotificationUI : MonoBehaviour
         warningText.text = message;
         if (!warningText.gameObject.activeSelf)
             warningText.gameObject.SetActive(true);
+        GameAudioManager.Play2D(GameSoundId.UiNotify);
 
         warningVisible = true;
         warningExpireTime = now + (durationOverride > 0f ? durationOverride : warningDisplayDuration);
@@ -126,6 +127,7 @@ public sealed class ThiefNotificationUI : MonoBehaviour
         actionNotificationText.text = message;
         if (!actionNotificationText.gameObject.activeSelf)
             actionNotificationText.gameObject.SetActive(true);
+        GameAudioManager.Play2D(GameSoundId.UiNotify, 0.8f);
 
         actionVisible = true;
         actionExpireTime = Time.unscaledTime + (durationOverride > 0f ? durationOverride : actionDisplayDuration);

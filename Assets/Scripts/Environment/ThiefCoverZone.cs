@@ -65,6 +65,7 @@ public sealed class ThiefCoverZone : MonoBehaviour
             return;
 
         controller.EnterCoverZone(this);
+        GameAudioManager.Play3D(GameSoundId.ThiefBushHide, controller.transform.position);
         if (showDebugLogs)
             Debug.Log($"[ThiefCoverZone] {controller.name} entered cover volume '{name}'.", this);
     }
@@ -76,6 +77,7 @@ public sealed class ThiefCoverZone : MonoBehaviour
             return;
 
         controller.ExitCoverZone(this);
+        GameAudioManager.Play3D(GameSoundId.ThiefBushHide, controller.transform.position, 0.7f);
         if (showDebugLogs)
             Debug.Log($"[ThiefCoverZone] {controller.name} exited cover volume '{name}'.", this);
     }
@@ -85,7 +87,10 @@ public sealed class ThiefCoverZone : MonoBehaviour
         foreach (NetworkPlayerController controller in trackedPlayers)
         {
             if (controller != null)
+            {
                 controller.ExitCoverZone(this);
+                GameAudioManager.Play3D(GameSoundId.ThiefBushHide, controller.transform.position, 0.7f);
+            }
         }
         trackedPlayers.Clear();
     }

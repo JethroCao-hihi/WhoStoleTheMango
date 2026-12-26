@@ -53,6 +53,15 @@ public sealed class OwnerNotificationUI : MonoBehaviour
         ShowWarning($"Cảnh báo: {displayTree} đang bị trộm hái xoài!", $"harvest:{displayTree}");
     }
 
+    public void ShowTrapAlarmWarning(float distanceMeters, string compassDirection = null)
+    {
+        string distPart = distanceMeters >= 0f ? $" (cách {Mathf.CeilToInt(distanceMeters)}m" : string.Empty;
+        if (!string.IsNullOrWhiteSpace(distPart))
+            distPart += !string.IsNullOrWhiteSpace(compassDirection) ? $", hướng {compassDirection})" : ")";
+
+        ShowWarning($"BÁO ĐỘNG BẪY: Trộm vừa lại gần bẫy cảm biến{distPart}!", "trap_alarm", 4.5f);
+    }
+
     public void ShowThiefRescuedWarning(int rescuerPlayerId, int rescuedPlayerId)
     {
         string rescuedName = RoleHUDUtility.FormatPlayerName(rescuedPlayerId);
@@ -120,6 +129,7 @@ public sealed class OwnerNotificationUI : MonoBehaviour
         warningText.text = message;
         if (!warningText.gameObject.activeSelf)
             warningText.gameObject.SetActive(true);
+        GameAudioManager.Play2D(GameSoundId.UiNotify);
 
         warningVisible = true;
         warningExpireTime = now + (durationOverride > 0f ? durationOverride : warningDisplayDuration);
@@ -133,6 +143,7 @@ public sealed class OwnerNotificationUI : MonoBehaviour
         actionNotificationText.text = message;
         if (!actionNotificationText.gameObject.activeSelf)
             actionNotificationText.gameObject.SetActive(true);
+        GameAudioManager.Play2D(GameSoundId.UiNotify, 0.8f);
 
         actionVisible = true;
         actionExpireTime = Time.unscaledTime + (durationOverride > 0f ? durationOverride : actionDisplayDuration);

@@ -89,6 +89,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         TrapCooldownTimer = trapCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, trapCooldown)
             : default;
+        MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.TrapSnap);
     }
 
     private void TrySpawnDog()
@@ -104,6 +105,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         DogCooldownTimer = dogCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, dogCooldown)
             : default;
+        MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.DogBark);
     }
 
     private void TrySpawnSlipper()
@@ -117,6 +119,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         SlipperCooldownTimer = slipperCooldown > 0f
             ? TickTimer.CreateFromSeconds(Runner, slipperCooldown)
             : default;
+        MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.SlipperThrow);
     }
 
     private float GetRemainingSeconds(TickTimer timer)

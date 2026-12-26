@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8330db7638a3c8b449f5f955c4c2e82c, type: 3}
+  m_Name: UIAudioLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::MangoHeist.UI.UIAudioLibrary
+  uiMixerGroup: {fileID: -8662065711231494430, guid: 2fcacfe362f1a54488c6121f7b152798, type: 2}
+  hoverClips:
+  - {fileID: 8300000, guid: 9587882fa9bf6454a90d86a745bb12e1, type: 3}
+  clickClips:
+  - {fileID: 8300000, guid: 2902d88f56afd3548b943306b2514f5b, type: 3}
+  confirmClips:
+  - {fileID: 8300000, guid: 45af6ebf094f5f8498c0cf7d9e3f29c9, type: 3}
+  backClips:
+  - {fileID: 8300000, guid: 6b0d1be29c97abe4fbc43be1557c428f, type: 3}
+  popupOpenClips:
+  - {fileID: 8300000, guid: d42119108b1baa54d92aa1fd0d05f9d7, type: 3}
+  popupCloseClips:
+  - {fileID: 8300000, guid: 19ece53e63e34b04ba91cc445c9c3252, type: 3}
+  hoverVolume: 0.45
+  clickVolume: 0.75
+  confirmVolume: 0.82
+  backVolume: 0.7
+  popupVolume: 0.65
+  pitchVariation: 0.05
+  volumeVariation: 0.06

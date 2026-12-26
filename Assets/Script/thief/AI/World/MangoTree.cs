@@ -48,8 +48,10 @@ namespace MangoThiefAI
         }
         public bool TryHarvest(ThiefInventory inventory, Vector3 thiefFeet)
         {
+            Vector2 flatDelta = new Vector2(thiefFeet.x - HarvestPosition.x, thiefFeet.z - HarvestPosition.z);
+            float allowedRange = Mathf.Max(interactionRange, 2.8f);
             if (!HasMangoes || inventory == null || inventory.IsFull
-                || Vector3.Distance(thiefFeet, HarvestPosition) > interactionRange) return false;
+                || flatDelta.magnitude > allowedRange) return false;
             MangoCount--;
             if (!inventory.TryAddMango()) { MangoCount++; return false; }
             nextRegrow = Time.time + regrowInterval;

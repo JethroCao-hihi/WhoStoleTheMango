@@ -541,13 +541,16 @@ namespace ThiefPlayer
         private MangoThiefAI.MangoTree FindNearestHarvestableTree(out float nearestDist)
         {
             MangoThiefAI.MangoTree nearest = null;
-            nearestDist = interactionRange;
+            nearestDist = float.MaxValue;
             foreach (MangoThiefAI.MangoTree tree in MangoThiefAI.MangoTree.ActiveTrees)
             {
                 if (tree == null || !tree.HasMangoes) continue;
-                float effectiveRange = Mathf.Max(interactionRange, tree.interactionRange);
-                float dist = Vector3.Distance(transform.position, tree.HarvestPosition);
-                if (dist <= effectiveRange && dist <= nearestDist)
+                float effectiveRange = Mathf.Max(interactionRange, tree.interactionRange, 2.8f);
+                Vector2 flatDelta = new Vector2(
+                    transform.position.x - tree.HarvestPosition.x,
+                    transform.position.z - tree.HarvestPosition.z);
+                float dist = flatDelta.magnitude;
+                if (dist <= effectiveRange && dist < nearestDist)
                 {
                     nearestDist = dist;
                     nearest = tree;

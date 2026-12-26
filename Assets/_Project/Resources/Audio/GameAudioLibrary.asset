@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9be798361f1ccdf4cbcef5b76dfc4c2c, type: 3}
+  m_Name: GameAudioLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::MangoHeist.Audio.GameAudioLibrary
+  mainMixer: {fileID: 24100000, guid: 2fcacfe362f1a54488c6121f7b152798, type: 2}
+  musicMixerGroup: {fileID: -6425959245317716327, guid: 2fcacfe362f1a54488c6121f7b152798, type: 2}
+  sfxMixerGroup: {fileID: -6232628453110011117, guid: 2fcacfe362f1a54488c6121f7b152798, type: 2}
+  menuMusic: {fileID: 8300000, guid: e311cfbe713337344a67bb3ae762e6be, type: 3}
+  gameplayMusic: {fileID: 8300000, guid: d1f5e32163a89814ebd1308031a5bd0c, type: 3}
+  musicBaseVolume: 0.55
+  musicCrossfadeSeconds: 1.1
+  mangoPick: {fileID: 8300000, guid: 18ae96494ebdd8b45b08d24fa91e0b55, type: 3}
+  mangoDeliver: {fileID: 8300000, guid: b88c9bfa8bffb4f49b59bb92a301f509, type: 3}
+  slipperThrow: {fileID: 8300000, guid: d6fd41e55eb5ab94eaa767bca176b274, type: 3}
+  hitBonk: {fileID: 8300000, guid: c0018dd9ce1bf154baf9014d43a5de84, type: 3}
+  trapSnap: {fileID: 8300000, guid: 2bf0773b3ba16e845897979196bcb360, type: 3}
+  dogBark: {fileID: 8300000, guid: e7b7bfc9367ec0d4a9772d2b4c6eda10, type: 3}
+  watchtowerAlarm: {fileID: 8300000, guid: 0179c0a9577310d4a81bd909906f50fd, type: 3}
+  victoryFanfare: {fileID: 8300000, guid: 71326cf07725e0843b686fd4cd73ce7c, type: 3}
+  defeatJingle: {fileID: 8300000, guid: a59dc05363434f743999894b37ad5024, type: 3}
+  sfxBaseVolume: 0.85
+  pitchVariation: 0.06
+  volumeVariation: 0.06

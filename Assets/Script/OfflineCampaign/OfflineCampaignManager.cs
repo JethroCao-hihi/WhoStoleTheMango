@@ -14,7 +14,8 @@ namespace OfflineCampaign
         Playing = 1,
         Paused = 2,
         Victory = 3,
-        Defeat = 4
+        Defeat = 4,
+        CardSelect = 5
     }
 
     /// <summary>
@@ -64,11 +65,25 @@ namespace OfflineCampaign
         public string mainMenuSceneName = "MenuScene";
         public bool openLevelSelectOnStart = false;
 
+        [Header("UI Mode")]
+        [Tooltip("Uses the Rustic Wood UGUI Prefab (Resources/UI_Wood/OfflineCampaignHUD) instead of legacy IMGUI.")]
+        public bool useUGUI = true;
+
+        public event System.Action<CampaignMatchState> MatchStateChanged;
+
         public CampaignMatchState MatchState { get; private set; } = CampaignMatchState.LevelSelect;
         public int CurrentLevelIndex { get; private set; }
         public int UnlockedLevelCount { get; private set; } = 1;
         public float TimeRemaining { get; private set; }
         public string EndReasonText { get; private set; } = string.Empty;
+        public ThiefCardType SelectedCard { get; private set; } = ThiefCardType.None;
+        public int DeliveredMangoes => thiefCart != null ? thiefCart.TotalMangoes : 0;
+        public bool IsWatchtowerAlertActive => Time.time - WatchtowerAlert.LastGlobalAlertTime < 2.8f;
+        public bool IsOwnerSeeingThief => ownerPerception != null && ownerPerception.CanSeeThief;
+
+        private MangoHeist.UI.OfflineCampaignUGUI activeUGUI;
+        private bool baseThiefStatsCached;
+        private float baseWalkSpeed, baseRunSpeed, baseCrouchSpeed, baseJumpHeight, baseClimbSpeed, baseMaxStamina, baseStaminaRegen, baseMaxHealth;
 
         private readonly List<GardenDog> spawnedRoamingDogs = new List<GardenDog>();
         private readonly List<GardenDog> scenePlacedDogs = new List<GardenDog>();
@@ -114,6 +129,9 @@ namespace OfflineCampaign
 
             CurrentLevelIndex = Mathf.Clamp(sceneLevelNumber - 1, 0, levels.Length - 1);
 
+            if (useUGUI)
+                EnsureUGUI();
+
             if (openLevelSelectOnStart)
             {
                 OpenLevelSelect();
@@ -122,6 +140,20 @@ namespace OfflineCampaign
             {
                 StartLevel(CurrentLevelIndex);
             }
+        }
+
+        private void EnsureUGUI()
+        {
+            if (activeUGUI != null) return;
+            activeUGUI = FindAnyObjectByType<MangoHeist.UI.OfflineCampaignUGUI>();
+            if (activeUGUI == null)
+            {
+                MangoHeist.UI.OfflineCampaignUGUI prefab = Resources.Load<MangoHeist.UI.OfflineCampaignUGUI>("UI_Wood/OfflineCampaignHUD");
+                if (prefab != null)
+                    activeUGUI = Instantiate(prefab);
+            }
+            if (activeUGUI != null)
+                activeUGUI.Bind(this);
         }
 
         private void FindSceneReferences()
@@ -204,18 +236,37 @@ namespace OfflineCampaign
         {
             MatchState = CampaignMatchState.LevelSelect;
             Time.timeScale = 0f;
+            MatchStateChanged?.Invoke(MatchState);
         }
 
         public void PauseGame()
         {
             MatchState = CampaignMatchState.Paused;
             Time.timeScale = 0f;
+            MatchStateChanged?.Invoke(MatchState);
         }
 
         public void ResumeGame()
         {
             MatchState = CampaignMatchState.Playing;
             Time.timeScale = 1f;
+            MatchStateChanged?.Invoke(MatchState);
+        }
+
+        public void RestartCurrentLevel() => StartLevel(CurrentLevelIndex);
+
+        public void LoadNextLevel()
+        {
+            if (levels != null && CurrentLevelIndex + 1 < levels.Length)
+                LoadOrStartLevel(CurrentLevelIndex + 1);
+        }
+
+        public void UnlockAllLevelsForTest()
+        {
+            if (levels == null) return;
+            UnlockedLevelCount = levels.Length;
+            PlayerPrefs.SetInt(PrefUnlockedLevelKey, UnlockedLevelCount);
+            PlayerPrefs.Save();
         }
 
         public void LoadOrStartLevel(int index)
@@ -253,7 +304,8 @@ namespace OfflineCampaign
                 if (tree != null) tree.ResetStock();
             if (thiefCart != null) thiefCart.ResetCart();
 
-            // 2. Reset Thief Player
+            // 2. Reset Thief Player & restore base stats before card selection
+            CacheAndResetThiefBaseStats();
             if (thiefInventory != null) thiefInventory.Clear();
             if (thiefGardenPlayer != null) thiefGardenPlayer.UntieAndRestore();
             if (thiefPlayer != null)
@@ -277,7 +329,92 @@ namespace OfflineCampaign
 
             TimeRemaining = cfg.timeLimitSeconds;
             EndReasonText = string.Empty;
+            SelectedCard = ThiefCardType.None;
+
+            if (useUGUI && activeUGUI != null)
+            {
+                MatchState = CampaignMatchState.CardSelect;
+                Time.timeScale = 0f;
+            }
+            else
+            {
+                MatchState = CampaignMatchState.Playing;
+                Time.timeScale = 1f;
+            }
+
+            MatchStateChanged?.Invoke(MatchState);
+        }
+
+        public void SelectPowerCard(ThiefCardType card)
+        {
+            CacheAndResetThiefBaseStats();
+            SelectedCard = card;
+
+            if (thiefPlayer != null)
+            {
+                switch (card)
+                {
+                    case ThiefCardType.Speed:
+                        thiefPlayer.walkSpeed = baseWalkSpeed * 1.20f;
+                        thiefPlayer.runSpeed = baseRunSpeed * 1.20f;
+                        thiefPlayer.crouchSpeed = baseCrouchSpeed * 1.20f;
+                        break;
+
+                    case ThiefCardType.OneHitGuard:
+                        if (thiefGardenPlayer != null)
+                        {
+                            thiefGardenPlayer.maxHealth = baseMaxHealth + 50f;
+                            thiefGardenPlayer.UntieAndRestore();
+                        }
+                        break;
+
+                    case ThiefCardType.ExtraStamina:
+                        thiefPlayer.maxStamina = baseMaxStamina + 35f;
+                        thiefPlayer.staminaRegenPerSecond = baseStaminaRegen * 1.25f;
+                        break;
+
+                    case ThiefCardType.ObstacleVault:
+                        thiefPlayer.jumpHeight = baseJumpHeight * 1.35f;
+                        thiefPlayer.climbSpeed = baseClimbSpeed * 1.25f;
+                        break;
+                }
+            }
+
+            MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoPick);
             MatchState = CampaignMatchState.Playing;
+            Time.timeScale = 1f;
+            MatchStateChanged?.Invoke(MatchState);
+        }
+
+        private void CacheAndResetThiefBaseStats()
+        {
+            if (thiefPlayer != null)
+            {
+                if (!baseThiefStatsCached)
+                {
+                    baseWalkSpeed = thiefPlayer.walkSpeed;
+                    baseRunSpeed = thiefPlayer.runSpeed;
+                    baseCrouchSpeed = thiefPlayer.crouchSpeed;
+                    baseJumpHeight = thiefPlayer.jumpHeight;
+                    baseClimbSpeed = thiefPlayer.climbSpeed;
+                    baseMaxStamina = thiefPlayer.maxStamina;
+                    baseStaminaRegen = thiefPlayer.staminaRegenPerSecond;
+                    baseMaxHealth = thiefGardenPlayer != null ? thiefGardenPlayer.maxHealth : 100f;
+                    baseThiefStatsCached = true;
+                }
+                else
+                {
+                    thiefPlayer.walkSpeed = baseWalkSpeed;
+                    thiefPlayer.runSpeed = baseRunSpeed;
+                    thiefPlayer.crouchSpeed = baseCrouchSpeed;
+                    thiefPlayer.jumpHeight = baseJumpHeight;
+                    thiefPlayer.climbSpeed = baseClimbSpeed;
+                    thiefPlayer.maxStamina = baseMaxStamina;
+                    thiefPlayer.staminaRegenPerSecond = baseStaminaRegen;
+                    if (thiefGardenPlayer != null)
+                        thiefGardenPlayer.maxHealth = baseMaxHealth;
+                }
+            }
         }
 
         private void ClearTemporaryObjects()
@@ -446,6 +583,9 @@ namespace OfflineCampaign
                 PlayerPrefs.SetInt(PrefUnlockedLevelKey, UnlockedLevelCount);
                 PlayerPrefs.Save();
             }
+
+            MatchStateChanged?.Invoke(MatchState);
+            MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.Victory);
         }
 
         private void TriggerDefeat(string reason)
@@ -453,6 +593,8 @@ namespace OfflineCampaign
             EndReasonText = reason;
             MatchState = CampaignMatchState.Defeat;
             Time.timeScale = 0f;
+            MatchStateChanged?.Invoke(MatchState);
+            MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.Defeat);
         }
 
         private static void TeleportCharacter(Transform t, Vector3 pos, Quaternion rot)
@@ -548,6 +690,9 @@ namespace OfflineCampaign
 
         private void OnGUI()
         {
+            if (useUGUI && activeUGUI != null)
+                return;
+
             EnsureStyles();
 
             if (MatchState == CampaignMatchState.Playing)
@@ -700,7 +845,7 @@ namespace OfflineCampaign
                 ReturnToMainMenu();
         }
 
-        private void ReturnToMainMenu()
+        public void ReturnToMainMenu()
         {
             Time.timeScale = 1f;
             if (!string.IsNullOrEmpty(mainMenuSceneName))

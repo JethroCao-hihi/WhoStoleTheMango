@@ -45,6 +45,8 @@ public class MangoDeliveryPoint : MonoBehaviour
         if (deposited <= 0)
             return;
 
+        MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoDeliver);
+
         int teamTotal = GetTeamDepositedTotal(playerData.Runner);
 
         Debug.Log(

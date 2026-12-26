@@ -1,18 +1,34 @@
-
+using System.Collections;
+using System.Collections.Generic;
 using MangoHeist.Networking;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace MangoHeist.UI
 {
     /// <summary>
-    /// Controls existing MenuScene panels and connects
-    /// Host/Join buttons to PhotonLobbyManager.
-    /// This component does not create UI or implement networking.
+    /// Event-driven Main Menu controller with:
+    /// - Screen Stack navigation (Push modal / Pop via Back or ESC / Gamepad B).
+    /// - Smooth CanvasGroup fade + slide/scale transitions via UIPanelTransition.
+    /// - Focus trapping & Gamepad/Keyboard focus restoration on open/close.
+    /// - Zero Update() polling (uses InputAction callback for Cancel).
     /// </summary>
+    [DisallowMultipleComponent]
     public sealed class MenuPanelController : MonoBehaviour
     {
+        private struct StackEntry
+        {
+            public GameObject panel;
+            public GameObject returnFocusTarget;
+        }
+
+        [Header("Shared Transition Config")]
+        [SerializeField] private UIPanelTransitionConfig transitionConfig;
+        [SerializeField] private CanvasGroup modalBackdrop;
+
         [Header("Panels")]
         [SerializeField] private GameObject mainPanel;
         [SerializeField] private GameObject hostGamePanel;
@@ -20,7 +36,11 @@ namespace MangoHeist.UI
         [SerializeField] private GameObject playOfflinePanel;
         [SerializeField] private GameObject howToPlayPanel;
         [SerializeField] private GameObject optionsPanel;
+        [SerializeField] private GameObject creditsPanel;
         [SerializeField] private GameObject quitConfirmPanel;
+
+        [Header("Default Focus Targets (Gamepad / Keyboard)")]
+        [SerializeField] private GameObject mainDefaultSelected;
 
         [Header("How To Play")]
         [SerializeField] private GameObject thiefGuideContent;
@@ -43,13 +63,21 @@ namespace MangoHeist.UI
         [SerializeField] private Button offlineBackToMenuButton;
 
         private PhotonLobbyManager lobbyManager;
+        private readonly Stack<StackEntry> modalStack = new();
+        private InputAction cancelAction;
+        private Coroutine backdropRoutine;
+        private Coroutine focusRoutine;
 
         private void Awake()
         {
             lobbyManager = PhotonLobbyManager.EnsureInstance();
 
+            cancelAction = new InputAction("MenuCancel", InputActionType.Button);
+            cancelAction.AddBinding("<Keyboard>/escape");
+            cancelAction.AddBinding("<Gamepad>/buttonEast");
+
             SetHostRoomInfo();
-            ShowMainPanel();
+            InitializePanelsInstant();
         }
 
         private void OnEnable()
@@ -60,8 +88,16 @@ namespace MangoHeist.UI
             if (lobbyManager != null)
                 lobbyManager.Changed += RefreshConnectionStatus;
 
+            if (cancelAction != null)
+            {
+                cancelAction.performed += OnCancelPerformed;
+                cancelAction.Enable();
+            }
+
             RegisterButtonListeners();
             RefreshConnectionStatus();
+            if (Gamepad.current != null)
+                SelectNextFrame(mainDefaultSelected);
         }
 
         private void OnDisable()
@@ -69,11 +105,54 @@ namespace MangoHeist.UI
             if (lobbyManager != null)
                 lobbyManager.Changed -= RefreshConnectionStatus;
 
+            if (cancelAction != null)
+            {
+                cancelAction.performed -= OnCancelPerformed;
+                cancelAction.Disable();
+            }
+
             RemoveButtonListeners();
+        }
+
+        private void OnDestroy()
+        {
+            cancelAction?.Dispose();
+        }
+
+        private void InitializePanelsInstant()
+        {
+            modalStack.Clear();
+
+            HidePanelInstant(hostGamePanel);
+            HidePanelInstant(joinLobbyPanel);
+            HidePanelInstant(playOfflinePanel);
+            HidePanelInstant(howToPlayPanel);
+            HidePanelInstant(optionsPanel);
+            HidePanelInstant(creditsPanel);
+            HidePanelInstant(quitConfirmPanel);
+
+            if (mainPanel != null)
+            {
+                mainPanel.SetActive(true);
+                UIPanelTransition mainTr = mainPanel.GetComponent<UIPanelTransition>();
+                if (mainTr != null)
+                    mainTr.Show(instant: true);
+                SetPanelInteractable(mainPanel, true);
+            }
+
+            if (modalBackdrop != null)
+            {
+                modalBackdrop.alpha = 0f;
+                modalBackdrop.interactable = false;
+                modalBackdrop.blocksRaycasts = false;
+                modalBackdrop.gameObject.SetActive(false);
+            }
         }
 
         private void RegisterButtonListeners()
         {
+            RemoveButtonListeners();
+
             if (createRoomButton != null)
                 createRoomButton.onClick.AddListener(CreateRoom);
 
@@ -113,16 +192,29 @@ namespace MangoHeist.UI
             if (hostRoomInfoText == null)
                 return;
 
-            hostRoomInfoText.text = PhotonLobbyManager.UseTwoPlayerDemo
-                ? "Map: Mango Orchard\nMaximum players: 2\nMode: 1 OrchardOwner + 1 Thief"
-                : "Map: Mango Orchard\nMaximum players: 5\nMode: 1 OrchardOwner + 4 Thieves";
+            int maxPlayers = PhotonLobbyManager.RoomCapacity;
+            int thieves = PhotonLobbyManager.RequiredThieves;
+            string thiefLabel = thieves == 1 ? "Thief" : "Thieves";
+
+            hostRoomInfoText.text =
+                $"Map: Mango Orchard\nSố người chơi tối đa: {maxPlayers}\nChế độ: 1 Chủ Vườn + {thieves} {thiefLabel}";
         }
 
-        // Main Menu navigation
+        // =========================================================================
+        // Screen Stack Navigation
+        // =========================================================================
 
         public void ShowMainPanel()
         {
-            ShowOnly(null);
+            while (modalStack.Count > 0)
+            {
+                StackEntry top = modalStack.Pop();
+                HidePanel(top.panel);
+            }
+
+            SetPanelInteractable(mainPanel, true);
+            AnimateBackdrop(show: false);
+            SelectNextFrame(mainDefaultSelected);
         }
 
         public void OpenHostGamePanel()
@@ -131,7 +223,7 @@ namespace MangoHeist.UI
                 hostRoomCodeInput.text = string.Empty;
 
             SetStatus(hostStatusText, string.Empty);
-            ShowOnly(hostGamePanel);
+            PushModal(hostGamePanel);
             RefreshConnectionStatus();
         }
 
@@ -141,32 +233,112 @@ namespace MangoHeist.UI
                 joinRoomCodeInput.text = string.Empty;
 
             SetStatus(joinStatusText, string.Empty);
-            ShowOnly(joinLobbyPanel);
+            PushModal(joinLobbyPanel);
             RefreshConnectionStatus();
         }
 
         public void OpenPlayOfflinePanel()
         {
-            ShowOnly(playOfflinePanel);
+            PushModal(playOfflinePanel);
         }
 
         public void OpenHowToPlayPanel()
         {
-            ShowOnly(howToPlayPanel);
+            PushModal(howToPlayPanel);
             ShowThiefGuide();
         }
 
         public void OpenOptionsPanel()
         {
-            ShowOnly(optionsPanel);
+            PushModal(optionsPanel);
+        }
+
+        public void OpenCreditsPanel()
+        {
+            PushModal(creditsPanel);
         }
 
         public void OpenQuitConfirmPanel()
         {
-            ShowOnly(quitConfirmPanel);
+            PushModal(quitConfirmPanel);
         }
 
-        // Host Game
+        private void PushModal(GameObject modal)
+        {
+            if (modal == null)
+                return;
+
+            if (modalStack.Count > 0 && modalStack.Peek().panel == modal)
+                return;
+
+            GameObject previousFocus = EventSystem.current != null
+                ? EventSystem.current.currentSelectedGameObject
+                : null;
+
+            // Trap focus & input on top-most modal by locking whatever is beneath it.
+            if (modalStack.Count > 0)
+                SetPanelInteractable(modalStack.Peek().panel, false);
+            else
+                SetPanelInteractable(mainPanel, false);
+
+            modalStack.Push(new StackEntry
+            {
+                panel = modal,
+                returnFocusTarget = previousFocus != null ? previousFocus : mainDefaultSelected
+            });
+
+            AnimateBackdrop(show: true);
+            ShowPanel(modal);
+
+            GameObject focusTarget = ResolveDefaultFocus(modal);
+            SelectNextFrame(focusTarget);
+        }
+
+        public void PopTopModal()
+        {
+            if (modalStack.Count == 0)
+                return;
+
+            StackEntry top = modalStack.Pop();
+            HidePanel(top.panel);
+
+            if (modalStack.Count > 0)
+            {
+                GameObject nextTop = modalStack.Peek().panel;
+                SetPanelInteractable(nextTop, true);
+                SelectNextFrame(top.returnFocusTarget != null ? top.returnFocusTarget : ResolveDefaultFocus(nextTop));
+            }
+            else
+            {
+                SetPanelInteractable(mainPanel, true);
+                AnimateBackdrop(show: false);
+                SelectNextFrame(top.returnFocusTarget != null ? top.returnFocusTarget : mainDefaultSelected);
+            }
+        }
+
+        private void OnCancelPerformed(InputAction.CallbackContext ctx)
+        {
+            // Ignore Escape while user is actively typing in a TMP_InputField.
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
+            {
+                TMP_InputField activeField = EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>();
+                if (activeField != null && activeField.isFocused)
+                    return;
+            }
+
+            if (modalStack.Count > 0)
+            {
+                BackToMainMenu();
+            }
+            else
+            {
+                OpenQuitConfirmPanel();
+            }
+        }
+
+        // =========================================================================
+        // Host / Join Online
+        // =========================================================================
 
         public void CreateRoom()
         {
@@ -189,13 +361,10 @@ namespace MangoHeist.UI
                 ? hostRoomCodeInput.text
                 : string.Empty;
 
-            SetStatus(hostStatusText, "Creating room...");
-
+            SetStatus(hostStatusText, "Đang tạo phòng...");
             lobbyManager.CreateRoom(requestedCode);
             RefreshConnectionStatus();
         }
-
-        // Join Lobby
 
         public void JoinRoom()
         {
@@ -218,13 +387,14 @@ namespace MangoHeist.UI
                 ? joinRoomCodeInput.text
                 : string.Empty;
 
-            SetStatus(joinStatusText, "Joining room...");
-
+            SetStatus(joinStatusText, "Đang vào phòng...");
             lobbyManager.JoinRoom(requestedCode);
             RefreshConnectionStatus();
         }
 
-        // How To Play
+        // =========================================================================
+        // How To Play Tabs
+        // =========================================================================
 
         public void ShowThiefGuide()
         {
@@ -244,7 +414,9 @@ namespace MangoHeist.UI
                 ownerGuideContent.SetActive(true);
         }
 
-        // Back buttons
+        // =========================================================================
+        // Back & Quit
+        // =========================================================================
 
         public void BackToMainMenu()
         {
@@ -256,18 +428,17 @@ namespace MangoHeist.UI
 
             if (lobbyManager != null && lobbyManager.IsInRoom)
             {
-                const string message =
-                    "You are already connected. Leave the room before returning to the main menu.";
-
+                const string message = "Bạn đã kết nối phòng. Hãy rời phòng trước khi quay lại menu chính.";
                 SetStatus(hostStatusText, message);
                 SetStatus(joinStatusText, message);
                 return;
             }
 
-            ShowMainPanel();
+            if (modalStack.Count > 0)
+                PopTopModal();
+            else
+                ShowMainPanel();
         }
-
-        // Quit confirmation
 
         public void ConfirmQuit()
         {
@@ -278,7 +449,9 @@ namespace MangoHeist.UI
 #endif
         }
 
-        // Photon status
+        // =========================================================================
+        // Photon Connection Status
+        // =========================================================================
 
         private void RefreshConnectionStatus()
         {
@@ -290,66 +463,163 @@ namespace MangoHeist.UI
             if (lobbyManager.State == PhotonLobbyState.InRoom)
             {
                 message = string.IsNullOrEmpty(lobbyManager.RoomCode)
-                    ? "Connected. Waiting for the Lobby..."
-                    : $"Connected to room {lobbyManager.RoomCode}.";
+                    ? "Đã kết nối. Đang chờ vào phòng chờ..."
+                    : $"Đã kết nối phòng {lobbyManager.RoomCode}.";
             }
 
             SetStatus(hostStatusText, message);
             SetStatus(joinStatusText, message);
 
-            bool canConnect =
-                !lobbyManager.IsBusy &&
-                !lobbyManager.IsInRoom;
+            bool canConnect = !lobbyManager.IsBusy && !lobbyManager.IsInRoom;
 
-            if (createRoomButton != null)
-                createRoomButton.interactable = canConnect;
+            if (createRoomButton != null) createRoomButton.interactable = canConnect;
+            if (joinRoomButton != null) joinRoomButton.interactable = canConnect;
+            if (hostRoomCodeInput != null) hostRoomCodeInput.interactable = canConnect;
+            if (joinRoomCodeInput != null) joinRoomCodeInput.interactable = canConnect;
 
-            if (joinRoomButton != null)
-                joinRoomButton.interactable = canConnect;
-
-            if (hostRoomCodeInput != null)
-                hostRoomCodeInput.interactable = canConnect;
-
-            if (joinRoomCodeInput != null)
-                joinRoomCodeInput.interactable = canConnect;
-
-            bool canGoBack =
-                !lobbyManager.IsBusy &&
-                !lobbyManager.IsInRoom;
-
-            if (hostBackToMenuButton != null)
-                hostBackToMenuButton.interactable = canGoBack;
-
-            if (joinBackToMenuButton != null)
-                joinBackToMenuButton.interactable = canGoBack;
-
-            if (offlineBackToMenuButton != null)
-                offlineBackToMenuButton.interactable = true;
+            if (hostBackToMenuButton != null) hostBackToMenuButton.interactable = canConnect;
+            if (joinBackToMenuButton != null) joinBackToMenuButton.interactable = canConnect;
+            if (offlineBackToMenuButton != null) offlineBackToMenuButton.interactable = true;
         }
 
-        // Panel visibility
+        // =========================================================================
+        // Transition, Backdrop & Focus Helpers
+        // =========================================================================
 
-        private void ShowOnly(GameObject selected)
+        private void ShowPanel(GameObject panel)
         {
-            SetActive(mainPanel, selected == null);
-            SetActive(hostGamePanel, selected == hostGamePanel);
-            SetActive(joinLobbyPanel, selected == joinLobbyPanel);
-            SetActive(playOfflinePanel, selected == playOfflinePanel);
-            SetActive(howToPlayPanel, selected == howToPlayPanel);
-            SetActive(optionsPanel, selected == optionsPanel);
-            SetActive(quitConfirmPanel, selected == quitConfirmPanel);
+            if (panel == null) return;
+            UIPanelTransition tr = panel.GetComponent<UIPanelTransition>();
+            if (tr != null)
+                tr.Show(instant: false);
+            else
+                panel.SetActive(true);
         }
 
-        private static void SetActive(GameObject target, bool active)
+        private void HidePanel(GameObject panel)
         {
-            if (target != null)
-                target.SetActive(active);
+            if (panel == null) return;
+            UIPanelTransition tr = panel.GetComponent<UIPanelTransition>();
+            if (tr != null)
+                tr.Hide(instant: false);
+            else
+                panel.SetActive(false);
         }
 
-        private static void SetActive(Button target, bool active)
+        private static void HidePanelInstant(GameObject panel)
         {
-            if (target != null)
-                target.gameObject.SetActive(active);
+            if (panel == null) return;
+            UIPanelTransition tr = panel.GetComponent<UIPanelTransition>();
+            if (tr != null)
+                tr.Hide(instant: true);
+            else
+                panel.SetActive(false);
+        }
+
+        private static void SetPanelInteractable(GameObject panel, bool interactable)
+        {
+            if (panel == null) return;
+            UIPanelTransition tr = panel.GetComponent<UIPanelTransition>();
+            if (tr != null)
+            {
+                tr.SetInteractable(interactable);
+                return;
+            }
+
+            CanvasGroup cg = panel.GetComponent<CanvasGroup>();
+            if (cg != null)
+            {
+                cg.interactable = interactable;
+                cg.blocksRaycasts = interactable;
+            }
+        }
+
+        private void AnimateBackdrop(bool show)
+        {
+            if (modalBackdrop == null) return;
+
+            if (backdropRoutine != null)
+            {
+                StopCoroutine(backdropRoutine);
+                backdropRoutine = null;
+            }
+
+            if (!isActiveAndEnabled)
+            {
+                float targetAlpha = show ? (transitionConfig != null ? transitionConfig.backdropAlpha : 0.52f) : 0f;
+                modalBackdrop.gameObject.SetActive(show);
+                modalBackdrop.alpha = targetAlpha;
+                modalBackdrop.blocksRaycasts = show;
+                return;
+            }
+
+            backdropRoutine = StartCoroutine(BackdropRoutine(show));
+        }
+
+        private IEnumerator BackdropRoutine(bool show)
+        {
+            float targetAlpha = show ? (transitionConfig != null ? transitionConfig.backdropAlpha : 0.52f) : 0f;
+            float duration = show
+                ? (transitionConfig != null ? transitionConfig.showDuration : 0.22f)
+                : (transitionConfig != null ? transitionConfig.hideDuration : 0.16f);
+
+            if (show)
+            {
+                modalBackdrop.gameObject.SetActive(true);
+                modalBackdrop.blocksRaycasts = true;
+            }
+
+            float startAlpha = modalBackdrop.alpha;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+                modalBackdrop.alpha = Mathf.Lerp(startAlpha, targetAlpha, t);
+                yield return null;
+            }
+
+            modalBackdrop.alpha = targetAlpha;
+            if (!show)
+            {
+                modalBackdrop.blocksRaycasts = false;
+                modalBackdrop.gameObject.SetActive(false);
+            }
+
+            backdropRoutine = null;
+        }
+
+        private GameObject ResolveDefaultFocus(GameObject panel)
+        {
+            if (panel == null) return null;
+
+            UIPanelTransition tr = panel.GetComponent<UIPanelTransition>();
+            if (tr != null && tr.DefaultSelectedObject != null && tr.DefaultSelectedObject.activeInHierarchy)
+                return tr.DefaultSelectedObject;
+
+            Selectable first = panel.GetComponentInChildren<Selectable>(includeInactive: false);
+            return first != null ? first.gameObject : null;
+        }
+
+        private void SelectNextFrame(GameObject target)
+        {
+            if (!isActiveAndEnabled || target == null) return;
+
+            if (focusRoutine != null)
+                StopCoroutine(focusRoutine);
+
+            focusRoutine = StartCoroutine(SelectNextFrameRoutine(target));
+        }
+
+        private IEnumerator SelectNextFrameRoutine(GameObject target)
+        {
+            yield return null;
+            if (EventSystem.current != null && target != null && target.activeInHierarchy)
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+                EventSystem.current.SetSelectedGameObject(target);
+            }
+            focusRoutine = null;
         }
 
         private static void SetStatus(TMP_Text target, string value)

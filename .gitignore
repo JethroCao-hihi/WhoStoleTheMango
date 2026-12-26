@@ -31,3 +31,8 @@ crashlytics-build.properties
 *.unitypackage
 # Local Unity account settings
 /setsResourcesUnityPlayerAccountSettings.asset
+
+# Local test screenshots (?nh test t?m, file cu dã track v?n gi? nguyên)
+/[Aa]ssets/Screenshots/*.png
+/[Aa]ssets/Screenshots/*.png.meta
+

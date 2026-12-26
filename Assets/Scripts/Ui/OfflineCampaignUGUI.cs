@@ -86,8 +86,12 @@ namespace MangoHeist.UI
 
         [Header("Result Modal (Victory / Defeat)")]
         [SerializeField] private GameObject resultModal;
+        [SerializeField] private Image resultRibbonImage;
         [SerializeField] private TMP_Text resultTitleText;
         [SerializeField] private TMP_Text resultDetailText;
+        [SerializeField] private GameObject victoryStarsRow;
+        [SerializeField] private GameObject defeatBadgeRow;
+        [SerializeField] private Image[] victoryStarImages = Array.Empty<Image>();
         [SerializeField] private Button nextLevelButton;
         [SerializeField] private TMP_Text nextLevelButtonLabel;
         [SerializeField] private Button resultRetryButton;
@@ -96,19 +100,35 @@ namespace MangoHeist.UI
         [SerializeField] private Button resultMainMenuButton;
 
         [Header("Colors")]
-        [SerializeField] private Color normalTimerColor = new Color(0.27f, 0.15f, 0.06f, 1f);
-        [SerializeField] private Color urgentTimerColor = new Color(0.82f, 0.14f, 0.12f, 1f);
+        [SerializeField] private Color normalTimerColor = new Color(1f, 0.96f, 0.82f, 1f);
+        [SerializeField] private Color urgentTimerColor = new Color(1f, 0.34f, 0.30f, 1f);
         [SerializeField] private Color unlockedCardColor = Color.white;
-        [SerializeField] private Color lockedCardColor = new Color(0.76f, 0.72f, 0.68f, 0.85f);
+        [SerializeField] private Color lockedCardColor = new Color(0.46f, 0.42f, 0.40f, 0.72f);
 
         private OfflineCampaignManager manager;
         private ThiefPlayerController thiefController;
         private GardenPlayer thiefGardenPlayer;
         private ThiefInventory thiefInventory;
         private Coroutine backdropRoutine;
+        private Coroutine statusShakeRoutine;
+        private Coroutine timerPulseRoutine;
+        private Coroutine alertSlideRoutine;
+        private Coroutine victoryStarsRoutine;
+        private Coroutine victoryCountRoutine;
         private int lastDelivered = -1;
         private int lastCarrying = -1;
         private int lastSeconds = -1;
+        private float lastHealthNorm = -1f;
+        private float healthGhostDelayTimer;
+        private Image healthGhostFillImage;
+        private RectTransform statusCardRect;
+        private Vector2 statusCardBasePos;
+        private bool statusCardBaseCached;
+        private CanvasGroup alertCanvasGroup;
+        private RectTransform alertRect;
+        private Vector2 alertBasePos;
+        private bool alertBaseCached;
+        private bool alertCurrentlyShown;
         private string lastAlertText = string.Empty;
         private string lastPromptText = string.Empty;
         private bool showControlsHint = true;
@@ -137,6 +157,7 @@ namespace MangoHeist.UI
                 }
 
                 ApplyControlsHintVisibility();
+                EnsureDynamicHudHelpers();
                 manager.MatchStateChanged += HandleMatchStateChanged;
                 HandleMatchStateChanged(manager.MatchState);
             }
@@ -162,11 +183,20 @@ namespace MangoHeist.UI
 
             if (delivered != lastDelivered)
             {
-                if (lastDelivered >= 0 && delivered > lastDelivered)
+                bool gained = lastDelivered >= 0 && delivered > lastDelivered;
+                if (gained)
+                {
                     MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoDeliver);
+                    if (objectiveText != null)
+                    {
+                        Transform barTr = objectiveText.transform.parent != null ? objectiveText.transform.parent : objectiveText.transform;
+                        StartCoroutine(PunchScaleRoutine(barTr as RectTransform, 1.11f, 0.24f));
+                        SpawnFloatingDelta(barTr as RectTransform, $"+{delivered - lastDelivered} ĐÃ GIAO!", new Color(0.55f, 1f, 0.42f, 1f), new Vector2(0f, -54f));
+                    }
+                }
                 lastDelivered = delivered;
                 if (objectiveText != null)
-                    objectiveText.text = $"Xoài: <b>{delivered} / {cfg.targetMangoes}</b>";
+                    objectiveText.text = $"Xoài: <color=#7CFC88><b>{delivered} / {cfg.targetMangoes}</b></color>";
             }
 
             if (totalSecs != lastSeconds)
@@ -178,6 +208,11 @@ namespace MangoHeist.UI
                 {
                     timerText.text = $"{mins:00}:{secs:00}";
                     timerText.color = totalSecs <= 30 ? urgentTimerColor : normalTimerColor;
+                    if (totalSecs <= 30 && totalSecs > 0)
+                    {
+                        if (timerPulseRoutine != null) StopCoroutine(timerPulseRoutine);
+                        timerPulseRoutine = StartCoroutine(PunchScaleRoutine(timerText.rectTransform, 1.22f, 0.24f));
+                    }
                 }
             }
 
@@ -197,51 +232,77 @@ namespace MangoHeist.UI
                 ApplyControlsHintVisibility();
             }
 
-            // 1. Stealth State
+            // 1. Stealth State (vivid bright colors tuned for Dark Orchard Glass!)
             if (stealthStateText != null)
             {
                 if (thiefGardenPlayer != null && (thiefGardenPlayer.IsKnockedOut || thiefGardenPlayer.IsCarried))
                 {
                     stealthStateText.text = "<b>BỊ CHOÁNG / ĐANG BỊ BẾ!</b>";
-                    stealthStateText.color = new Color(0.82f, 0.14f, 0.12f, 1f);
+                    stealthStateText.color = new Color(1f, 0.36f, 0.32f, 1f);
                 }
                 else if (thiefController.IsHiddenInBush)
                 {
                     stealthStateText.text = "<b>ĐANG NÚP BỤI (Ẩn thân)</b>";
-                    stealthStateText.color = new Color(0.14f, 0.56f, 0.18f, 1f);
+                    stealthStateText.color = new Color(0.46f, 0.94f, 0.44f, 1f);
                 }
                 else if (thiefController.IsPerchedInTree)
                 {
                     stealthStateText.text = "<b>TRÊN CÂY (Ẩn thân)</b>";
-                    stealthStateText.color = new Color(0.12f, 0.52f, 0.46f, 1f);
+                    stealthStateText.color = new Color(0.38f, 0.92f, 0.86f, 1f);
                 }
                 else if (thiefController.IsCrouching)
                 {
                     stealthStateText.text = "<b>ĐANG CÚI (Đi lén)</b>";
-                    stealthStateText.color = new Color(0.16f, 0.44f, 0.72f, 1f);
+                    stealthStateText.color = new Color(0.52f, 0.82f, 1f, 1f);
                 }
                 else if (thiefController.IsRunning)
                 {
                     stealthStateText.text = "<b>ĐANG CHẠY (Gây tiếng động)</b>";
-                    stealthStateText.color = new Color(0.76f, 0.36f, 0.04f, 1f);
+                    stealthStateText.color = new Color(1f, 0.74f, 0.28f, 1f);
                 }
                 else
                 {
                     stealthStateText.text = "<b>Bình thường</b>";
-                    stealthStateText.color = normalTimerColor;
+                    stealthStateText.color = new Color(0.98f, 0.95f, 0.86f, 1f);
                 }
             }
 
-            // 2. Health Bar
+            // 2. Health Bar + Delayed Damage Ghost Bar + Micro-Shake on Hit
             float hpNorm = thiefGardenPlayer != null && thiefGardenPlayer.maxHealth > 0f
                 ? Mathf.Clamp01(thiefGardenPlayer.Health / thiefGardenPlayer.maxHealth)
                 : 1f;
+
+            if (lastHealthNorm >= 0f && hpNorm < lastHealthNorm - 0.002f)
+            {
+                healthGhostDelayTimer = 0.26f;
+                TriggerDamageFeedback();
+            }
+            lastHealthNorm = hpNorm;
+
             if (healthFillImage != null)
             {
                 healthFillImage.fillAmount = hpNorm;
                 healthFillImage.color = hpNorm > 0.5f
                     ? new Color(0.28f, 0.76f, 0.24f, 1f)
                     : (hpNorm > 0.25f ? new Color(0.95f, 0.68f, 0.14f, 1f) : new Color(0.86f, 0.22f, 0.20f, 1f));
+            }
+            if (healthGhostFillImage != null)
+            {
+                if (hpNorm >= healthGhostFillImage.fillAmount)
+                {
+                    healthGhostFillImage.fillAmount = hpNorm;
+                }
+                else if (healthGhostDelayTimer > 0f)
+                {
+                    healthGhostDelayTimer -= Time.unscaledDeltaTime;
+                }
+                else
+                {
+                    healthGhostFillImage.fillAmount = Mathf.MoveTowards(
+                        healthGhostFillImage.fillAmount,
+                        hpNorm,
+                        Time.unscaledDeltaTime * 0.55f);
+                }
             }
             if (healthValueText != null)
             {
@@ -265,16 +326,21 @@ namespace MangoHeist.UI
                     : $"<b>Thể lực: {Mathf.CeilToInt(thiefController.CurrentStamina)}%</b>";
             }
 
-            // 4. Mango Bag
+            // 4. Mango Bag + Pick Juice
             if (mangoBagText != null)
             {
                 int carrying = thiefInventory != null ? thiefInventory.MangoCount : 0;
                 if (lastCarrying >= 0 && carrying > lastCarrying)
+                {
                     MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoPick);
+                    Transform bagIcon = statusCardRect != null ? statusCardRect.Find("MangoBagIcon") : null;
+                    StartCoroutine(PunchScaleRoutine((bagIcon != null ? bagIcon : mangoBagText.transform) as RectTransform, 1.34f, 0.26f));
+                    SpawnFloatingDelta(statusCardRect != null ? statusCardRect : mangoBagText.rectTransform, $"+{carrying - lastCarrying} XOÀI!", new Color(1f, 0.88f, 0.24f, 1f), new Vector2(18f, -34f));
+                }
                 lastCarrying = carrying;
                 int cap = thiefInventory != null ? thiefInventory.capacity : 5;
                 int delivered = manager.DeliveredMangoes;
-                mangoBagText.text = $"Túi: <b>{carrying}/{cap}</b>   |   Đã giao: <b>{delivered}</b>";
+                mangoBagText.text = $"Túi: <color=#FFD147><b>{carrying}/{cap}</b></color>   •   Đã giao: <color=#7CFC88><b>{delivered}</b></color>";
             }
 
             // 5. Context Prompt
@@ -309,14 +375,21 @@ namespace MangoHeist.UI
             bool ownerSees = manager.IsOwnerSeeingThief;
             bool show = watchtower || ownerSees;
 
-            if (alertBannerRoot.activeSelf != show)
+            if (alertCurrentlyShown != show)
             {
-                alertBannerRoot.SetActive(show);
+                alertCurrentlyShown = show;
                 if (show && watchtower)
                     MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.WatchtowerAlarm);
+                AnimateAlertBanner(show);
             }
 
-            if (!show || alertBannerText == null)
+            if (!show)
+                return;
+
+            if (alertCanvasGroup != null && alertSlideRoutine == null)
+                alertCanvasGroup.alpha = 0.84f + Mathf.Sin(Time.unscaledTime * 7.5f) * 0.16f;
+
+            if (alertBannerText == null)
                 return;
 
             string msg = watchtower
@@ -343,9 +416,13 @@ namespace MangoHeist.UI
             {
                 OfflineLevelConfig cfg = manager.CurrentConfig;
                 if (cfg != null && levelTitleText != null)
-                    levelTitleText.text = $"<b>MÀN {cfg.levelNumber}/10:</b> {cfg.levelName}";
+                    levelTitleText.text = $"<color=#FFD147><b>MÀN {cfg.levelNumber}/10:</b></color> {cfg.levelName}";
                 lastDelivered = -1;
+                lastCarrying = -1;
                 lastSeconds = -1;
+                lastHealthNorm = -1f;
+                alertCurrentlyShown = false;
+                if (alertSlideRoutine != null) { StopCoroutine(alertSlideRoutine); alertSlideRoutine = null; }
                 if (alertBannerRoot != null)
                     alertBannerRoot.SetActive(false);
 
@@ -419,13 +496,17 @@ namespace MangoHeist.UI
             if (activeCardBadgeText == null || manager == null) return;
             string cardName = manager.SelectedCard switch
             {
-                ThiefCardType.Speed => "Thẻ: <b>TỐC ĐỘ (+20%)</b>",
-                ThiefCardType.OneHitGuard => "Thẻ: <b>GIÁP CHẮN (+50 HP)</b>",
-                ThiefCardType.ExtraStamina => "Thẻ: <b>THỂ LỰC+ (+35)</b>",
-                ThiefCardType.ObstacleVault => "Thẻ: <b>NHẢY XA (+35%)</b>",
+                ThiefCardType.Speed => "Thẻ: <color=#72D8FF><b>TỐC ĐỘ (+20%)</b></color>",
+                ThiefCardType.OneHitGuard => "Thẻ: <color=#7CFC88><b>GIÁP CHẮN (+50 HP)</b></color>",
+                ThiefCardType.ExtraStamina => "Thẻ: <color=#FFD147><b>THỂ LỰC+ (+35)</b></color>",
+                ThiefCardType.ObstacleVault => "Thẻ: <color=#FFAE62><b>NHẢY XA (+35%)</b></color>",
                 _ => string.Empty
             };
-            activeCardBadgeText.gameObject.SetActive(!string.IsNullOrEmpty(cardName));
+            bool hasCard = !string.IsNullOrEmpty(cardName);
+            GameObject badgeObj = activeCardBadgeText.transform.parent != null && activeCardBadgeText.transform.parent.name == "ActiveCardBadgePill"
+                ? activeCardBadgeText.transform.parent.gameObject
+                : activeCardBadgeText.gameObject;
+            badgeObj.SetActive(hasCard);
             activeCardBadgeText.text = cardName;
         }
 
@@ -470,6 +551,10 @@ namespace MangoHeist.UI
         {
             OfflineLevelConfig cfg = manager.CurrentConfig;
             int delivered = manager.DeliveredMangoes;
+            int remainingSecs = Mathf.CeilToInt(Mathf.Max(0f, manager.TimeRemaining));
+
+            if (victoryStarsRoutine != null) { StopCoroutine(victoryStarsRoutine); victoryStarsRoutine = null; }
+            if (victoryCountRoutine != null) { StopCoroutine(victoryCountRoutine); victoryCountRoutine = null; }
 
             if (resultTitleText != null)
             {
@@ -478,11 +563,37 @@ namespace MangoHeist.UI
                     : $"<b>THẤT BẠI — MÀN {(cfg != null ? cfg.levelNumber : 1)}</b>";
             }
 
-            if (resultDetailText != null && cfg != null)
+            if (resultRibbonImage != null)
+                resultRibbonImage.color = victory ? Color.white : new Color(0.86f, 0.32f, 0.28f, 1f);
+
+            if (victoryStarsRow != null)
+                victoryStarsRow.SetActive(victory);
+            if (defeatBadgeRow != null)
+                defeatBadgeRow.SetActive(!victory);
+
+            if (victory)
             {
-                resultDetailText.text = victory
-                    ? $"Bạn đã giao đủ <b>{delivered}/{cfg.targetMangoes}</b> quả xoài!\nThời gian còn lại: <b>{Mathf.CeilToInt(manager.TimeRemaining)}s</b>"
-                    : $"{manager.EndReasonText}\nXoài đã giao: <b>{delivered}/{cfg.targetMangoes}</b>";
+                UIVictoryCelebration.PlayConfetti(resultModal != null ? resultModal.transform : transform, 52);
+
+                if (victoryStarImages != null && victoryStarImages.Length > 0 && cfg != null)
+                {
+                    float ratio = cfg.timeLimitSeconds > 1f ? manager.TimeRemaining / cfg.timeLimitSeconds : 0.5f;
+                    int earnedStars = ratio >= 0.45f ? 3 : (ratio >= 0.20f ? 2 : 1);
+                    if (isActiveAndEnabled)
+                        victoryStarsRoutine = StartCoroutine(UIVictoryCelebration.AnimateStarsRoutine(victoryStarImages, earnedStars));
+                }
+
+                if (resultDetailText != null && cfg != null)
+                {
+                    if (isActiveAndEnabled)
+                        victoryCountRoutine = StartCoroutine(RollVictoryStatsRoutine(delivered, cfg.targetMangoes, remainingSecs));
+                    else
+                        resultDetailText.text = $"Bạn đã giao đủ <color=#7CFC88><b>{delivered}/{cfg.targetMangoes}</b></color> quả xoài!\nThời gian còn lại: <color=#FFD147><b>{remainingSecs}s</b></color>";
+                }
+            }
+            else if (resultDetailText != null && cfg != null)
+            {
+                resultDetailText.text = $"<color=#FFB0A8>{manager.EndReasonText}</color>\nXoài đã giao: <color=#FFD147><b>{delivered}/{cfg.targetMangoes}</b></color>";
             }
 
             bool hasNext = victory && manager.levels != null && manager.CurrentLevelIndex + 1 < manager.levels.Length;
@@ -493,6 +604,221 @@ namespace MangoHeist.UI
 
             if (resultRetryButtonLabel != null)
                 resultRetryButtonLabel.text = victory ? "<b>CHƠI LẠI MÀN NÀY</b>" : "<b>THỬ LẠI MÀN NÀY</b>";
+        }
+
+        private IEnumerator RollVictoryStatsRoutine(int delivered, int target, int remainingSecs)
+        {
+            float dur = 0.62f;
+            float elapsed = 0f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / dur), 3f);
+                int curMangoes = Mathf.RoundToInt(Mathf.Lerp(0f, delivered, u));
+                int curSecs = Mathf.RoundToInt(Mathf.Lerp(0f, remainingSecs, u));
+                if (resultDetailText != null)
+                    resultDetailText.text = $"Bạn đã giao đủ <color=#7CFC88><b>{curMangoes}/{target}</b></color> quả xoài!\nThời gian còn lại: <color=#FFD147><b>{curSecs}s</b></color>";
+                yield return null;
+            }
+            if (resultDetailText != null)
+                resultDetailText.text = $"Bạn đã giao đủ <color=#7CFC88><b>{delivered}/{target}</b></color> quả xoài!\nThời gian còn lại: <color=#FFD147><b>{remainingSecs}s</b></color>";
+            victoryCountRoutine = null;
+        }
+
+        private void EnsureDynamicHudHelpers()
+        {
+            // 1. Delayed Damage Ghost Bar right behind healthFillImage
+            if (healthFillImage != null && healthGhostFillImage == null)
+            {
+                Transform barParent = healthFillImage.transform.parent;
+                if (barParent != null)
+                {
+                    Transform existing = barParent.Find("GhostFill");
+                    if (existing != null)
+                    {
+                        healthGhostFillImage = existing.GetComponent<Image>();
+                    }
+                    else
+                    {
+                        GameObject ghostGo = new GameObject("GhostFill", typeof(RectTransform), typeof(Image));
+                        ghostGo.transform.SetParent(barParent, false);
+                        ghostGo.transform.SetSiblingIndex(healthFillImage.transform.GetSiblingIndex());
+                        RectTransform gRt = ghostGo.GetComponent<RectTransform>();
+                        RectTransform hRt = healthFillImage.rectTransform;
+                        gRt.anchorMin = hRt.anchorMin;
+                        gRt.anchorMax = hRt.anchorMax;
+                        gRt.offsetMin = hRt.offsetMin;
+                        gRt.offsetMax = hRt.offsetMax;
+
+                        healthGhostFillImage = ghostGo.GetComponent<Image>();
+                        healthGhostFillImage.sprite = healthFillImage.sprite;
+                        healthGhostFillImage.type = Image.Type.Filled;
+                        healthGhostFillImage.fillMethod = Image.FillMethod.Horizontal;
+                        healthGhostFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+                        healthGhostFillImage.fillAmount = 1f;
+                        healthGhostFillImage.color = new Color(1f, 0.90f, 0.80f, 0.92f);
+                        healthGhostFillImage.raycastTarget = false;
+                    }
+                }
+            }
+
+            // 2. Cache ThiefStatusCard RectTransform for damage micro-shake
+            if (hudRoot != null && !statusCardBaseCached)
+            {
+                Transform cardTr = hudRoot.transform.Find("ThiefStatusCard");
+                if (cardTr != null)
+                {
+                    statusCardRect = cardTr as RectTransform;
+                    statusCardBasePos = statusCardRect.anchoredPosition;
+                    statusCardBaseCached = true;
+                }
+            }
+
+            // 3. Cache AlertBanner RectTransform & CanvasGroup for slide/pulse
+            if (alertBannerRoot != null && !alertBaseCached)
+            {
+                alertRect = alertBannerRoot.GetComponent<RectTransform>();
+                alertBasePos = alertRect.anchoredPosition;
+                alertCanvasGroup = alertBannerRoot.GetComponent<CanvasGroup>();
+                if (alertCanvasGroup == null) alertCanvasGroup = alertBannerRoot.AddComponent<CanvasGroup>();
+                alertBaseCached = true;
+            }
+        }
+
+        private void TriggerDamageFeedback()
+        {
+            if (statusCardRect == null || !isActiveAndEnabled) return;
+            if (statusShakeRoutine != null) StopCoroutine(statusShakeRoutine);
+            statusShakeRoutine = StartCoroutine(DamageShakeRoutine());
+        }
+
+        private IEnumerator DamageShakeRoutine()
+        {
+            Image cardImg = statusCardRect.GetComponent<Image>();
+            Color origColor = cardImg != null ? cardImg.color : Color.white;
+            Color flashColor = new Color(1f, 0.72f, 0.68f, 1f);
+            float dur = 0.24f;
+            float elapsed = 0f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float damper = 1f - u;
+                float dx = Mathf.Sin(u * Mathf.PI * 5f) * 9f * damper;
+                float dy = Mathf.Cos(u * Mathf.PI * 4f) * 3f * damper;
+                statusCardRect.anchoredPosition = statusCardBasePos + new Vector2(dx, dy);
+                if (cardImg != null) cardImg.color = Color.Lerp(flashColor, origColor, u);
+                yield return null;
+            }
+            statusCardRect.anchoredPosition = statusCardBasePos;
+            if (cardImg != null) cardImg.color = origColor;
+            statusShakeRoutine = null;
+        }
+
+        private void AnimateAlertBanner(bool show)
+        {
+            if (alertBannerRoot == null) return;
+            if (alertSlideRoutine != null) StopCoroutine(alertSlideRoutine);
+            if (!isActiveAndEnabled)
+            {
+                alertBannerRoot.SetActive(show);
+                return;
+            }
+            alertSlideRoutine = StartCoroutine(AlertSlideRoutine(show));
+        }
+
+        private IEnumerator AlertSlideRoutine(bool show)
+        {
+            EnsureDynamicHudHelpers();
+            if (show) alertBannerRoot.SetActive(true);
+
+            Vector2 hiddenPos = alertBasePos + new Vector2(0f, 28f);
+            Vector2 startPos = show ? hiddenPos : alertRect.anchoredPosition;
+            Vector2 endPos = show ? alertBasePos : hiddenPos;
+            float startA = alertCanvasGroup != null ? alertCanvasGroup.alpha : (show ? 0f : 1f);
+            float endA = show ? 1f : 0f;
+            float dur = show ? 0.22f : 0.16f;
+            float elapsed = 0f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float eased = 1f - Mathf.Pow(1f - u, 3f);
+                if (alertRect != null) alertRect.anchoredPosition = Vector2.Lerp(startPos, endPos, eased);
+                if (alertCanvasGroup != null) alertCanvasGroup.alpha = Mathf.Lerp(startA, endA, eased);
+                yield return null;
+            }
+            if (alertRect != null) alertRect.anchoredPosition = endPos;
+            if (alertCanvasGroup != null) alertCanvasGroup.alpha = endA;
+            if (!show) alertBannerRoot.SetActive(false);
+            alertSlideRoutine = null;
+        }
+
+        private static IEnumerator PunchScaleRoutine(RectTransform rt, float peakScale, float dur)
+        {
+            if (rt == null) yield break;
+            float half = dur * 0.42f;
+            float elapsed = 0f;
+            while (elapsed < half)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / half);
+                rt.localScale = Vector3.one * Mathf.Lerp(1f, peakScale, 1f - (1f - u) * (1f - u));
+                yield return null;
+            }
+            elapsed = 0f;
+            float rest = dur - half;
+            while (elapsed < rest)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / rest);
+                rt.localScale = Vector3.one * Mathf.Lerp(peakScale, 1f, u * u * (3f - 2f * u));
+                yield return null;
+            }
+            rt.localScale = Vector3.one;
+        }
+
+        private void SpawnFloatingDelta(RectTransform anchorParent, string label, Color color, Vector2 startOffset)
+        {
+            if (anchorParent == null || !isActiveAndEnabled) return;
+            GameObject go = new GameObject("[HUDFloatText]", typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(anchorParent, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = startOffset;
+            rt.sizeDelta = new Vector2(220f, 36f);
+
+            TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = $"<b>{label}</b>";
+            tmp.fontSize = 22f;
+            tmp.color = color;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.raycastTarget = false;
+            Shadow sh = go.AddComponent<Shadow>();
+            sh.effectColor = new Color(0.10f, 0.04f, 0.01f, 0.95f);
+            sh.effectDistance = new Vector2(0f, -2f);
+
+            StartCoroutine(FloatTextRoutine(rt, tmp, startOffset));
+        }
+
+        private static IEnumerator FloatTextRoutine(RectTransform rt, TMP_Text tmp, Vector2 startPos)
+        {
+            float dur = 0.85f;
+            float elapsed = 0f;
+            Color baseCol = tmp.color;
+            while (elapsed < dur && rt != null && tmp != null)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float move = 1f - Mathf.Pow(1f - u, 2.5f);
+                rt.anchoredPosition = startPos + new Vector2(0f, move * 46f);
+                float sc = u < 0.25f ? Mathf.Lerp(0.7f, 1.15f, u / 0.25f) : Mathf.Lerp(1.15f, 1f, (u - 0.25f) / 0.75f);
+                rt.localScale = Vector3.one * sc;
+                Color c = baseCol;
+                c.a = u < 0.6f ? 1f : Mathf.Lerp(1f, 0f, (u - 0.6f) / 0.4f);
+                tmp.color = c;
+                yield return null;
+            }
+            if (rt != null) Destroy(rt.gameObject);
         }
 
         private void WireButtons()

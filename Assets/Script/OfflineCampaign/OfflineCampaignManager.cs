@@ -281,7 +281,7 @@ namespace OfflineCampaign
                 if (!string.Equals(currentSceneName, targetCfg.sceneName, System.StringComparison.OrdinalIgnoreCase))
                 {
                     Time.timeScale = 1f;
-                    SceneManager.LoadScene(targetCfg.sceneName);
+                    MangoHeist.UI.MangoSceneTransition.LoadScene(targetCfg.sceneName);
                     return;
                 }
             }
@@ -849,7 +849,7 @@ namespace OfflineCampaign
         {
             Time.timeScale = 1f;
             if (!string.IsNullOrEmpty(mainMenuSceneName))
-                SceneManager.LoadScene(mainMenuSceneName);
+                MangoHeist.UI.MangoSceneTransition.LoadScene(mainMenuSceneName);
         }
 
         private void DrawResultUI(bool victory)

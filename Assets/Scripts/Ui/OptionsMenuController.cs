@@ -182,6 +182,27 @@ namespace MangoHeist.UI
             UIAudioPlayer.PlayGlobal(UISoundType.Click);
         }
 
+        public void ResetToDefaults()
+        {
+            OnMasterChanged(0.85f);
+            OnMusicChanged(0.80f);
+            OnSfxChanged(0.85f);
+            OnUiChanged(0.90f);
+            SyncSlider(volumeSlider, volumeValueText, 0.85f);
+            SyncSlider(musicSlider, musicValueText, 0.80f);
+            SyncSlider(sfxSlider, sfxValueText, 0.85f);
+            SyncSlider(uiSlider, uiValueText, 0.90f);
+
+            int maxQuality = Mathf.Max(0, QualitySettings.names.Length - 1);
+            int targetQuality = maxQuality;
+            OnQualityChanged(targetQuality);
+            if (qualityDropdown != null) qualityDropdown.SetValueWithoutNotify(targetQuality);
+
+            OnFullscreenChanged(true);
+            if (fullscreenToggle != null) fullscreenToggle.SetIsOnWithoutNotify(true);
+            UIAudioPlayer.PlayGlobal(UISoundType.Confirm);
+        }
+
         /// <summary>
         /// Converts a 0..1 slider value to decibels using a perceptual squared taper
         /// (gain^2 -> 20 * log10, -80 dB floor) per audio-design best practices.

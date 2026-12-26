@@ -37,6 +37,7 @@ namespace MangoHeist.UI
         [SerializeField] private Button logoutButton;
 
         [Header("Scene-authored labels")]
+        [SerializeField] private TMP_Text titleText;
         [SerializeField] private TMP_Text subtitleText;
         [SerializeField] private TMP_Text submitButtonLabel;
         [SerializeField] private TMP_Text switchModeButtonLabel;
@@ -45,6 +46,9 @@ namespace MangoHeist.UI
         private bool isRegisterMode;
         private bool isLoadingMenu;
         private Coroutine toastCoroutine;
+        private Coroutine cardShakeCoroutine;
+        private Vector2 mainCardBasePos;
+        private bool mainCardPosCached;
 
         private void Awake()
         {
@@ -102,6 +106,8 @@ namespace MangoHeist.UI
             if (confirmPasswordRow != null)
                 confirmPasswordRow.SetActive(registerMode);
 
+            if (titleText != null)
+                titleText.text = registerMode ? "<b>ĐĂNG KÝ</b>" : "<b>ĐĂNG NHẬP</b>";
             if (submitButtonLabel != null)
                 submitButtonLabel.text = registerMode ? "XÁC NHẬN ĐĂNG KÝ" : "ĐĂNG NHẬP";
             if (switchModeButtonLabel != null)
@@ -184,8 +190,18 @@ namespace MangoHeist.UI
 
             toastText.text = message;
             Image background = toastPopup.GetComponent<Image>();
+            Color32 resolvedColor = backgroundColor ?? new Color32(154, 34, 28, 245);
             if (background != null)
-                background.color = backgroundColor ?? new Color32(127, 29, 29, 245);
+                background.color = resolvedColor;
+
+            // Play subtle horizontal error shake on MainCard when displaying an error toast
+            bool isErrorToast = backgroundColor == null;
+            if (isErrorToast && mainCard != null && mainCard.activeInHierarchy)
+            {
+                UIAudioPlayer.PlayGlobal(UISoundType.Back);
+                if (cardShakeCoroutine != null) StopCoroutine(cardShakeCoroutine);
+                cardShakeCoroutine = StartCoroutine(ShakeCardRoutine());
+            }
 
             toastCoroutine = StartCoroutine(ToastRoutine(3f));
         }
@@ -209,6 +225,7 @@ namespace MangoHeist.UI
             playButton = FindComponent(playButton, "Btn_Lobby");
             logoutButton = FindComponent(logoutButton, "Btn_Logout");
 
+            titleText = FindComponent(titleText, "Title");
             subtitleText = FindComponent(subtitleText, "Subtitle");
             submitButtonLabel = FindLabel(submitButtonLabel, submitButton);
             switchModeButtonLabel = FindLabel(switchModeButtonLabel, switchModeButton);
@@ -261,9 +278,10 @@ namespace MangoHeist.UI
             isLoadingMenu = true;
             try
             {
-                AsyncOperation operation = SceneManager.LoadSceneAsync("MenuScene");
-                if (operation == null)
+                if (!Application.CanStreamedLevelBeLoaded("MenuScene"))
                     throw new System.InvalidOperationException("MenuScene is not in Build Settings.");
+
+                MangoSceneTransition.LoadScene("MenuScene");
             }
             catch (System.Exception exception)
             {
@@ -276,9 +294,71 @@ namespace MangoHeist.UI
         private IEnumerator ToastRoutine(float duration)
         {
             toastPopup.SetActive(true);
-            yield return new WaitForSeconds(duration);
+            RectTransform rt = toastPopup.GetComponent<RectTransform>();
+            CanvasGroup cg = toastPopup.GetComponent<CanvasGroup>();
+            if (cg == null) cg = toastPopup.AddComponent<CanvasGroup>();
+
+            Vector2 targetPos = rt != null ? rt.anchoredPosition : Vector2.zero;
+            Vector2 startPos = targetPos + new Vector2(0f, 44f);
+            if (rt != null) rt.anchoredPosition = startPos;
+            cg.alpha = 0f;
+
+            // Smooth slide-down entrance
+            float inDur = 0.24f;
+            float t = 0f;
+            while (t < inDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / inDur);
+                float eased = 1f - Mathf.Pow(1f - u, 3f);
+                if (rt != null) rt.anchoredPosition = Vector2.Lerp(startPos, targetPos, eased);
+                cg.alpha = eased;
+                yield return null;
+            }
+            if (rt != null) rt.anchoredPosition = targetPos;
+            cg.alpha = 1f;
+
+            yield return new WaitForSecondsRealtime(duration);
+
+            // Smooth slide-up exit
+            float outDur = 0.18f;
+            t = 0f;
+            while (t < outDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / outDur);
+                if (rt != null) rt.anchoredPosition = Vector2.Lerp(targetPos, startPos, u * u);
+                cg.alpha = 1f - u;
+                yield return null;
+            }
+            if (rt != null) rt.anchoredPosition = targetPos;
+            cg.alpha = 0f;
             toastPopup.SetActive(false);
             toastCoroutine = null;
+        }
+
+        private IEnumerator ShakeCardRoutine()
+        {
+            RectTransform rt = mainCard != null ? mainCard.GetComponent<RectTransform>() : null;
+            if (rt == null) yield break;
+            if (!mainCardPosCached)
+            {
+                mainCardBasePos = rt.anchoredPosition;
+                mainCardPosCached = true;
+            }
+
+            float dur = 0.28f;
+            float elapsed = 0f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float dx = Mathf.Sin(u * Mathf.PI * 5f) * 11f * (1f - u);
+                rt.anchoredPosition = mainCardBasePos + new Vector2(dx, 0f);
+                yield return null;
+            }
+            rt.anchoredPosition = mainCardBasePos;
+            cardShakeCoroutine = null;
         }
 
         private static GameObject FindObject(GameObject assigned, string objectName)

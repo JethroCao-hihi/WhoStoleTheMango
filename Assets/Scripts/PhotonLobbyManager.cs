@@ -56,9 +56,31 @@ namespace MangoHeist.Networking
         private const float LobbyReturnAckTimeoutSeconds = 15f;
         private const string MenuSceneName = "MenuScene";
         private const string LobbySceneName = "LobbyScene";
-        private const string LobbyScenePath = "Assets/Scenes/LobbyScene.unity";
+        private const string LobbyScenePath = "Assets/Scenes/phan MInh/LobbyScene.unity";
         private const string GameSceneName = "GameScene";
-        private const string GameScenePath = "Assets/Scenes/GameScene.unity";
+        private const string GameScenePath = "Assets/Scenes/phan MInh/GameScene.unity";
+
+        private static int ResolveSceneBuildIndex(string preferredPath, string sceneName)
+        {
+            int exactIndex = SceneUtility.GetBuildIndexByScenePath(preferredPath);
+            if (exactIndex >= 0)
+                return exactIndex;
+
+            string suffix = "/" + sceneName + ".unity";
+            int count = SceneManager.sceneCountInBuildSettings;
+            for (int i = 0; i < count; i++)
+            {
+                string path = SceneUtility.GetScenePathByBuildIndex(i);
+                if (!string.IsNullOrEmpty(path) &&
+                    (path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(System.IO.Path.GetFileNameWithoutExtension(path), sceneName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
         private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         // Protocol v5 adds per-client build identity and the complete locally
         // observed roster to readiness diagnostics. Bump this whenever wire
@@ -720,10 +742,10 @@ namespace MangoHeist.Networking
                 return;
             }
 
-            int buildIndex = SceneUtility.GetBuildIndexByScenePath(GameScenePath);
+            int buildIndex = ResolveSceneBuildIndex(GameScenePath, GameSceneName);
             if (buildIndex < 0)
             {
-                StatusMessage = $"Cannot start: {GameScenePath} is not enabled in Build Settings.";
+                StatusMessage = $"Cannot start: {GameSceneName} is not enabled in Build Settings.";
                 InvokeChangedSafely();
                 return;
             }
@@ -893,7 +915,7 @@ namespace MangoHeist.Networking
                 // >>> BỔ SUNG ĐOẠN NÀY ĐỂ TỰ ĐỘNG CHUYỂN SANG LOBBY SCENE KHI LÀ HOST <<<
                 if (runner.IsServer && SceneManager.GetActiveScene().name == MenuSceneName)
                 {
-                    int lobbyBuildIndex = SceneUtility.GetBuildIndexByScenePath(LobbyScenePath);
+                    int lobbyBuildIndex = ResolveSceneBuildIndex(LobbyScenePath, LobbySceneName);
                     if (lobbyBuildIndex >= 0)
                     {
                         runner.LoadScene(SceneRef.FromIndex(lobbyBuildIndex), LoadSceneMode.Single);
@@ -3389,7 +3411,7 @@ namespace MangoHeist.Networking
                 StatusMessage = "Could not mark the pre-play match as aborted; returning to Lobby without resetting it.";
             }
 
-            int lobbyBuildIndex = SceneUtility.GetBuildIndexByScenePath(LobbyScenePath);
+            int lobbyBuildIndex = ResolveSceneBuildIndex(LobbyScenePath, LobbySceneName);
             if (lobbyBuildIndex < 0)
             {
                 FailLobbyReturn("LobbyScene is not enabled in Build Settings.");

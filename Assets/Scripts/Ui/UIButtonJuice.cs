@@ -26,6 +26,7 @@ namespace MangoHeist.UI
 
         [Header("Target Visual (Auto-resolved if null)")]
         [SerializeField] private Graphic highlightGraphic;
+        [SerializeField] private bool animateScale = true;
 
         [Header("Fallback Tuning (used if Config is null)")]
         [SerializeField] private float hoverScale = 1.06f;
@@ -71,7 +72,8 @@ namespace MangoHeist.UI
             isSelected = false;
             isPressed = false;
             StopActiveTween();
-            transform.localScale = baseScale;
+            if (animateScale)
+                transform.localScale = baseScale;
             ApplyTintImmediate(NormalTint);
         }
 
@@ -80,7 +82,8 @@ namespace MangoHeist.UI
             StopActiveTween();
             if (baseValuesCached)
             {
-                transform.localScale = baseScale;
+                if (animateScale)
+                    transform.localScale = baseScale;
                 ApplyTintImmediate(NormalTint);
             }
         }
@@ -90,6 +93,11 @@ namespace MangoHeist.UI
             config = sharedConfig;
             clickSound = onClickSound;
             hoverSound = onHoverSound;
+        }
+
+        public void SetAnimateScale(bool enabled)
+        {
+            animateScale = enabled;
         }
 
         private void CacheBaseValues()
@@ -160,6 +168,16 @@ namespace MangoHeist.UI
         {
             if (!isPressed) return;
             isPressed = false;
+
+            // Mouse clicks should not leave buttons stuck in Gamepad-selected enlarged state
+            // (especially when clicking opens a modal over this button).
+            if (isSelected)
+            {
+                isSelected = false;
+                if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
+                    EventSystem.current.SetSelectedGameObject(null);
+            }
+
             if (IsInteractable())
                 UIAudioPlayer.PlayGlobal(clickSound);
             AnimateToState(ReleaseDuration, useBackEase: true, overshoot: ReleaseOvershoot);
@@ -248,7 +266,8 @@ namespace MangoHeist.UI
                 float easedScale = useBackEase ? EaseOutBack(t, overshoot) : EaseOutCubic(t);
                 float easedColor = EaseOutCubic(t);
 
-                transform.localScale = Vector3.LerpUnclamped(startScale, targetScale, easedScale);
+                if (animateScale)
+                    transform.localScale = Vector3.LerpUnclamped(startScale, targetScale, easedScale);
                 if (highlightGraphic != null)
                     highlightGraphic.color = Color.Lerp(startColor, endColor, easedColor);
 
@@ -256,7 +275,8 @@ namespace MangoHeist.UI
             }
 
             // Snap cleanly to rest target so repeated interactions never drift.
-            transform.localScale = targetScale;
+            if (animateScale)
+                transform.localScale = targetScale;
             if (highlightGraphic != null)
                 highlightGraphic.color = endColor;
 

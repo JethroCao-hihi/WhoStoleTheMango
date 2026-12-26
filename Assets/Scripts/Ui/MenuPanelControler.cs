@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using MangoHeist.Networking;
@@ -9,6 +10,19 @@ using UnityEngine.UI;
 
 namespace MangoHeist.UI
 {
+    public enum MenuViewState
+    {
+        Main = 0,
+        Host = 1,
+        Join = 2,
+        Offline = 3,
+        HowToPlayThief = 4,
+        HowToPlayOwner = 5,
+        Options = 6,
+        Credits = 7,
+        Quit = 8,
+        Logout = 9
+    }
     /// <summary>
     /// Event-driven Main Menu controller with:
     /// - Screen Stack navigation (Push modal / Pop via Back or ESC / Gamepad B).
@@ -38,6 +52,7 @@ namespace MangoHeist.UI
         [SerializeField] private GameObject optionsPanel;
         [SerializeField] private GameObject creditsPanel;
         [SerializeField] private GameObject quitConfirmPanel;
+        [SerializeField] private GameObject logoutConfirmPanel;
 
         [Header("Default Focus Targets (Gamepad / Keyboard)")]
         [SerializeField] private GameObject mainDefaultSelected;
@@ -45,6 +60,8 @@ namespace MangoHeist.UI
         [Header("How To Play")]
         [SerializeField] private GameObject thiefGuideContent;
         [SerializeField] private GameObject ownerGuideContent;
+        [SerializeField] private Button tabThiefButton;
+        [SerializeField] private Button tabOwnerButton;
 
         [Header("Host Game Fields")]
         [SerializeField] private TMP_InputField hostRoomCodeInput;
@@ -66,7 +83,12 @@ namespace MangoHeist.UI
         private readonly Stack<StackEntry> modalStack = new();
         private InputAction cancelAction;
         private Coroutine backdropRoutine;
+        private Coroutine mainPanelFadeRoutine;
         private Coroutine focusRoutine;
+        private bool howToPlayShowingOwner;
+
+        public MenuViewState CurrentViewState { get; private set; } = MenuViewState.Main;
+        public event Action<MenuViewState> ViewStateChanged;
 
         private void Awake()
         {
@@ -130,6 +152,7 @@ namespace MangoHeist.UI
             HidePanelInstant(optionsPanel);
             HidePanelInstant(creditsPanel);
             HidePanelInstant(quitConfirmPanel);
+            HidePanelInstant(logoutConfirmPanel);
 
             if (mainPanel != null)
             {
@@ -137,6 +160,8 @@ namespace MangoHeist.UI
                 UIPanelTransition mainTr = mainPanel.GetComponent<UIPanelTransition>();
                 if (mainTr != null)
                     mainTr.Show(instant: true);
+                CanvasGroup mainCg = mainPanel.GetComponent<CanvasGroup>();
+                if (mainCg != null) mainCg.alpha = 1f;
                 SetPanelInteractable(mainPanel, true);
             }
 
@@ -213,8 +238,10 @@ namespace MangoHeist.UI
             }
 
             SetPanelInteractable(mainPanel, true);
+            AnimateMainPanelVisibility(visible: true);
             AnimateBackdrop(show: false);
             SelectNextFrame(mainDefaultSelected);
+            NotifyViewStateChanged();
         }
 
         public void OpenHostGamePanel()
@@ -263,6 +290,25 @@ namespace MangoHeist.UI
             PushModal(quitConfirmPanel);
         }
 
+        public void OpenLogoutConfirmPanel()
+        {
+            PushModal(logoutConfirmPanel);
+        }
+
+        public void ConfirmLogoutToLogin()
+        {
+            if (lobbyManager != null && lobbyManager.IsBusy)
+                return;
+
+            MangoHeist.Auth.AuthManager auth = FindFirstObjectByType<MangoHeist.Auth.AuthManager>();
+            if (auth != null)
+                auth.Logout();
+
+            UIAudioPlayer.PlayGlobal(UISoundType.Confirm);
+            Time.timeScale = 1f;
+            MangoSceneTransition.LoadScene("LoginScene");
+        }
+
         private void PushModal(GameObject modal)
         {
             if (modal == null)
@@ -279,7 +325,10 @@ namespace MangoHeist.UI
             if (modalStack.Count > 0)
                 SetPanelInteractable(modalStack.Peek().panel, false);
             else
+            {
                 SetPanelInteractable(mainPanel, false);
+                AnimateMainPanelVisibility(visible: false);
+            }
 
             modalStack.Push(new StackEntry
             {
@@ -287,11 +336,13 @@ namespace MangoHeist.UI
                 returnFocusTarget = previousFocus != null ? previousFocus : mainDefaultSelected
             });
 
-            AnimateBackdrop(show: true);
+            bool isCharacterShowcase = modal == howToPlayPanel;
+            AnimateBackdrop(show: true, customAlpha: isCharacterShowcase ? 0.06f : -1f);
             ShowPanel(modal);
 
             GameObject focusTarget = ResolveDefaultFocus(modal);
             SelectNextFrame(focusTarget);
+            NotifyViewStateChanged();
         }
 
         public void PopTopModal()
@@ -306,14 +357,19 @@ namespace MangoHeist.UI
             {
                 GameObject nextTop = modalStack.Peek().panel;
                 SetPanelInteractable(nextTop, true);
+                bool isCharacterShowcase = nextTop == howToPlayPanel;
+                AnimateBackdrop(show: true, customAlpha: isCharacterShowcase ? 0.06f : -1f);
                 SelectNextFrame(top.returnFocusTarget != null ? top.returnFocusTarget : ResolveDefaultFocus(nextTop));
             }
             else
             {
                 SetPanelInteractable(mainPanel, true);
+                AnimateMainPanelVisibility(visible: true);
                 AnimateBackdrop(show: false);
                 SelectNextFrame(top.returnFocusTarget != null ? top.returnFocusTarget : mainDefaultSelected);
             }
+
+            NotifyViewStateChanged();
         }
 
         private void OnCancelPerformed(InputAction.CallbackContext ctx)
@@ -398,20 +454,79 @@ namespace MangoHeist.UI
 
         public void ShowThiefGuide()
         {
+            howToPlayShowingOwner = false;
+
             if (thiefGuideContent != null)
                 thiefGuideContent.SetActive(true);
 
             if (ownerGuideContent != null)
                 ownerGuideContent.SetActive(false);
+
+            UpdateHowToPlayTabVisuals(ownerActive: false);
+            NotifyViewStateChanged();
         }
 
         public void ShowOwnerGuide()
         {
+            howToPlayShowingOwner = true;
+
             if (thiefGuideContent != null)
                 thiefGuideContent.SetActive(false);
 
             if (ownerGuideContent != null)
                 ownerGuideContent.SetActive(true);
+
+            UpdateHowToPlayTabVisuals(ownerActive: true);
+            NotifyViewStateChanged();
+        }
+
+        private void UpdateHowToPlayTabVisuals(bool ownerActive)
+        {
+            if (howToPlayPanel != null)
+            {
+                if (tabThiefButton == null)
+                    tabThiefButton = howToPlayPanel.transform.Find("CartoonModalCard/TabThiefButton")?.GetComponent<Button>();
+                if (tabOwnerButton == null)
+                    tabOwnerButton = howToPlayPanel.transform.Find("CartoonModalCard/TabOwnerButton")?.GetComponent<Button>();
+            }
+
+            ApplyTabAlpha(tabThiefButton, !ownerActive ? 1f : 0.56f);
+            ApplyTabAlpha(tabOwnerButton, ownerActive ? 1f : 0.56f);
+        }
+
+        private static void ApplyTabAlpha(Button btn, float alpha)
+        {
+            if (btn == null) return;
+            CanvasGroup cg = btn.GetComponent<CanvasGroup>();
+            if (cg == null) cg = btn.gameObject.AddComponent<CanvasGroup>();
+            cg.alpha = alpha;
+        }
+
+        private void NotifyViewStateChanged()
+        {
+            MenuViewState next = ResolveCurrentViewState();
+            if (next == CurrentViewState)
+                return;
+
+            CurrentViewState = next;
+            ViewStateChanged?.Invoke(CurrentViewState);
+        }
+
+        private MenuViewState ResolveCurrentViewState()
+        {
+            if (modalStack.Count == 0)
+                return MenuViewState.Main;
+
+            GameObject top = modalStack.Peek().panel;
+            if (top == hostGamePanel) return MenuViewState.Host;
+            if (top == joinLobbyPanel) return MenuViewState.Join;
+            if (top == playOfflinePanel) return MenuViewState.Offline;
+            if (top == howToPlayPanel) return howToPlayShowingOwner ? MenuViewState.HowToPlayOwner : MenuViewState.HowToPlayThief;
+            if (top == optionsPanel) return MenuViewState.Options;
+            if (top == creditsPanel) return MenuViewState.Credits;
+            if (top == quitConfirmPanel) return MenuViewState.Quit;
+            if (top == logoutConfirmPanel) return MenuViewState.Logout;
+            return MenuViewState.Main;
         }
 
         // =========================================================================
@@ -534,7 +649,44 @@ namespace MangoHeist.UI
             }
         }
 
-        private void AnimateBackdrop(bool show)
+        private void AnimateMainPanelVisibility(bool visible)
+        {
+            if (mainPanel == null) return;
+            CanvasGroup cg = mainPanel.GetComponent<CanvasGroup>();
+            if (cg == null) cg = mainPanel.AddComponent<CanvasGroup>();
+
+            if (mainPanelFadeRoutine != null)
+            {
+                StopCoroutine(mainPanelFadeRoutine);
+                mainPanelFadeRoutine = null;
+            }
+
+            float target = visible ? 1f : 0f;
+            if (!isActiveAndEnabled)
+            {
+                cg.alpha = target;
+                return;
+            }
+
+            mainPanelFadeRoutine = StartCoroutine(FadeCanvasGroupRoutine(cg, target, visible ? 0.20f : 0.14f));
+        }
+
+        private IEnumerator FadeCanvasGroupRoutine(CanvasGroup cg, float targetAlpha, float duration)
+        {
+            float startAlpha = cg.alpha;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+                cg.alpha = Mathf.Lerp(startAlpha, targetAlpha, t * t * (3f - 2f * t));
+                yield return null;
+            }
+            cg.alpha = targetAlpha;
+            mainPanelFadeRoutine = null;
+        }
+
+        private void AnimateBackdrop(bool show, float customAlpha = -1f)
         {
             if (modalBackdrop == null) return;
 
@@ -544,21 +696,23 @@ namespace MangoHeist.UI
                 backdropRoutine = null;
             }
 
+            float resolvedTarget = show
+                ? (customAlpha >= 0f ? customAlpha : (transitionConfig != null ? transitionConfig.backdropAlpha : 0.52f))
+                : 0f;
+
             if (!isActiveAndEnabled)
             {
-                float targetAlpha = show ? (transitionConfig != null ? transitionConfig.backdropAlpha : 0.52f) : 0f;
                 modalBackdrop.gameObject.SetActive(show);
-                modalBackdrop.alpha = targetAlpha;
+                modalBackdrop.alpha = resolvedTarget;
                 modalBackdrop.blocksRaycasts = show;
                 return;
             }
 
-            backdropRoutine = StartCoroutine(BackdropRoutine(show));
+            backdropRoutine = StartCoroutine(BackdropRoutine(show, resolvedTarget));
         }
 
-        private IEnumerator BackdropRoutine(bool show)
+        private IEnumerator BackdropRoutine(bool show, float targetAlpha)
         {
-            float targetAlpha = show ? (transitionConfig != null ? transitionConfig.backdropAlpha : 0.52f) : 0f;
             float duration = show
                 ? (transitionConfig != null ? transitionConfig.showDuration : 0.22f)
                 : (transitionConfig != null ? transitionConfig.hideDuration : 0.16f);
@@ -604,6 +758,12 @@ namespace MangoHeist.UI
         private void SelectNextFrame(GameObject target)
         {
             if (!isActiveAndEnabled || target == null) return;
+            if (Gamepad.current == null)
+            {
+                if (EventSystem.current != null)
+                    EventSystem.current.SetSelectedGameObject(null);
+                return;
+            }
 
             if (focusRoutine != null)
                 StopCoroutine(focusRoutine);

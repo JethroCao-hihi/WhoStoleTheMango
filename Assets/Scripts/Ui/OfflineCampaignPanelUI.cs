@@ -34,12 +34,13 @@ namespace MangoHeist.UI
 
         [Header("Header & Utility Buttons")]
         [SerializeField] private TMP_Text progressSummaryText;
+        [SerializeField] private Image progressBarFill;
         [SerializeField] private Button unlockAllTestButton;
         [SerializeField] private Button quickPlayLevel1Button;
 
         [Header("Card Colors")]
         [SerializeField] private Color unlockedCardColor = Color.white;
-        [SerializeField] private Color lockedCardColor = new Color(0.75f, 0.72f, 0.68f, 0.85f);
+        [SerializeField] private Color lockedCardColor = new Color(0.46f, 0.42f, 0.40f, 0.72f);
 
         private OfflineLevelConfig[] levels;
         private int unlockedCount = 1;
@@ -102,7 +103,10 @@ namespace MangoHeist.UI
             unlockedCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefUnlockedLevelKey, 1), 1, levels.Length);
 
             if (progressSummaryText != null)
-                progressSummaryText.text = $"Tiến độ: Đã mở {unlockedCount}/{levels.Length} màn chơi — Độ khó tăng dần từ Chủ Vườn → Chòi Canh → Chó Tuần Tra";
+                progressSummaryText.text = $"<b>TIẾN ĐỘ CHIẾN DỊCH:</b> <color=#FFD147>{unlockedCount}/{levels.Length} MÀN</color>  •  Độ khó tăng dần từ Chủ Vườn → Chòi Canh → Chó Tuần Tra";
+
+            if (progressBarFill != null && levels.Length > 0)
+                progressBarFill.fillAmount = Mathf.Clamp01((float)unlockedCount / levels.Length);
 
             for (int i = 0; i < levelCards.Length && i < levels.Length; i++)
             {
@@ -119,13 +123,17 @@ namespace MangoHeist.UI
                     card.levelNameText.text = cfg.levelName;
 
                 if (card.detailsText != null)
-                    card.detailsText.text = $"Xoài: {cfg.targetMangoes} | {Mathf.RoundToInt(cfg.timeLimitSeconds)}s\nTháp: {cfg.activeWatchtowers} | Chó: {cfg.roamingDogCount}";
+                    card.detailsText.text = $"<color=#FFD147>Xoài:</color> <b>{cfg.targetMangoes}</b>  •  <b>{Mathf.RoundToInt(cfg.timeLimitSeconds)}s</b>\n<color=#9FD4FF>Tháp:</color> <b>{cfg.activeWatchtowers}</b>  •  <color=#FFAE70>Chó:</color> <b>{cfg.roamingDogCount}</b>";
 
                 if (card.buttonLabelText != null)
                     card.buttonLabelText.text = unlocked ? "CHƠI" : "KHÓA";
 
                 if (card.playButton != null)
+                {
                     card.playButton.interactable = unlocked;
+                    Transform lockObj = card.playButton.transform.parent != null ? card.playButton.transform.parent.Find("LockOverlay") : null;
+                    if (lockObj != null) lockObj.gameObject.SetActive(!unlocked);
+                }
 
                 if (card.cardBackground != null)
                     card.cardBackground.color = unlocked ? unlockedCardColor : lockedCardColor;
@@ -145,7 +153,7 @@ namespace MangoHeist.UI
 
             UIAudioPlayer.PlayGlobal(UISoundType.Confirm);
             Time.timeScale = 1f;
-            SceneManager.LoadScene(levels[index].sceneName);
+            MangoSceneTransition.LoadScene(levels[index].sceneName);
         }
 
         private void QuickPlayLevel1()

@@ -216,6 +216,7 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 1692557693640243429}
+  - {fileID: 6829990279540194324}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &6829990279540194324
 MonoBehaviour:
@@ -226,15 +227,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 1470604174298159207}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cedf544af0dc8e441824367893095c57, type: 3}
+  m_Script: {fileID: 11500000, guid: 354e9e06768aaca4c95c30311452fc2f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GardenDog
+  m_EditorClassIdentifier: Assembly-CSharp::OnlineGarden.GardenDog
   moveSpeed: 5
   detectionRadius: 25
   repathInterval: 0.5
   lifetime: 20
-  persistentGuard: 0
-  patrolPoints: []
   attackRange: 1.6
   attackCooldown: 1
   damage: 10

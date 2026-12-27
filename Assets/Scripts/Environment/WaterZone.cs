@@ -37,6 +37,27 @@ public sealed class WaterZone : MonoBehaviour
             return;
         }
 
+        // A non-convex MeshCollider cannot be used as a trigger. Water zones are
+        // volumes, so replace that unsupported collider with a primitive trigger
+        // matching its world-space bounds rather than silently keeping a broken zone.
+        if (zoneCollider is MeshCollider meshCollider && !meshCollider.convex)
+        {
+            Bounds bounds = meshCollider.bounds;
+            if (Application.isPlaying)
+                Destroy(meshCollider);
+            else
+                DestroyImmediate(meshCollider);
+
+            BoxCollider box = gameObject.AddComponent<BoxCollider>();
+            box.center = transform.InverseTransformPoint(bounds.center);
+            Vector3 scale = transform.lossyScale;
+            box.size = new Vector3(
+                Mathf.Abs(scale.x) > 0.0001f ? bounds.size.x / Mathf.Abs(scale.x) : bounds.size.x,
+                Mathf.Abs(scale.y) > 0.0001f ? bounds.size.y / Mathf.Abs(scale.y) : bounds.size.y,
+                Mathf.Abs(scale.z) > 0.0001f ? bounds.size.z / Mathf.Abs(scale.z) : bounds.size.z);
+            zoneCollider = box;
+        }
+
         zoneCollider.isTrigger = true;
 
         zoneRigidbody = GetComponent<Rigidbody>();

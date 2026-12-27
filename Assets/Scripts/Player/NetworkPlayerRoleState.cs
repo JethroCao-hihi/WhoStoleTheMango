@@ -99,18 +99,27 @@ public sealed class NetworkPlayerRoleState : NetworkBehaviour
 
     private void ApplyRoleVisuals()
     {
-        bool hasConfirmedRole = RoleConfirmed;
+        bool showThief = RoleConfirmed && CurrentRole == NetworkPlayerTeam.Thief;
+        bool showOwner = RoleConfirmed && CurrentRole == NetworkPlayerTeam.OrchardOwner;
 
-        if (thiefVisualRoot != null)
+        // The role roots are also used as safe fallbacks while the real visual prefab
+        // references are being assigned. Never leave both role visuals visible.
+        if (thiefVisualRoot != null && thiefVisualRoot != gameObject)
+            thiefVisualRoot.SetActive(showThief);
+
+        if (ownerVisualRoot != null && ownerVisualRoot != gameObject)
+            ownerVisualRoot.SetActive(showOwner);
+
+        // Hide only renderers directly on the network root. Keep all colliders and
+        // child renderers untouched so character physics and authored models survive.
+        Renderer[] rootRenderers = GetComponents<Renderer>();
+        foreach (Renderer renderer in rootRenderers)
         {
-            thiefVisualRoot.SetActive(
-                hasConfirmedRole && CurrentRole == NetworkPlayerTeam.Thief);
+            if (renderer != null)
+                renderer.enabled = !(showThief || showOwner);
         }
 
-        if (ownerVisualRoot != null)
-        {
-            ownerVisualRoot.SetActive(
-                hasConfirmedRole && CurrentRole == NetworkPlayerTeam.OrchardOwner);
-        }
+        if (RoleConfirmed && thiefVisualRoot == null && ownerVisualRoot == null)
+            Debug.LogWarning($"[Role] {name} has a confirmed role but no role visual roots assigned on NetworkPlayerRoleState.", this);
     }
 }

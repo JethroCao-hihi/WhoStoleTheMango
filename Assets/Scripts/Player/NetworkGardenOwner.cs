@@ -1,3 +1,4 @@
+using Assets.Scripts.GameManager;
 using Fusion;
 using UnityEngine;
 
@@ -48,8 +49,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (navigationGrid == null)
-            navigationGrid = FindFirstObjectByType<OnlineGarden.AStarGrid>();
+        ResolveSceneNavigationGrid();
 
         if (Object != null && Object.HasStateAuthority)
         {
@@ -62,6 +62,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         if (!Object.HasStateAuthority || playerController.CurrentRole != NetworkPlayerTeam.OrchardOwner ||
+            !NetworkMatchState.IsRunnerInPlayingPhase(Runner) ||
             !gardenPlayer.CanMove || !GetInput(out NetworkPlayerInput input))
             return;
 
@@ -73,6 +74,15 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
             TrySpawnDog();
         if (pressed.IsSet(PlayerInputButton.GardenSlipper))
             TrySpawnSlipper();
+    }
+
+    private void ResolveSceneNavigationGrid()
+    {
+        // Guard against a prefab asset reference serialized on Player.prefab (scene.IsValid() is false for prefab assets).
+        if (navigationGrid != null && navigationGrid.gameObject.scene.IsValid())
+            return;
+
+        navigationGrid = FindFirstObjectByType<OnlineGarden.AStarGrid>();
     }
 
     private void TrySpawnTrap()
@@ -94,6 +104,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
 
     private void TrySpawnDog()
     {
+        ResolveSceneNavigationGrid();
         if (dogPrefab == null || IsDogActive || !DogCooldownTimer.ExpiredOrNotRunning(Runner) ||
             navigationGrid == null || !navigationGrid.isActiveAndEnabled) return;
         Vector3 requested = transform.position + transform.forward * placementDistance;

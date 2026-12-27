@@ -1,15 +1,26 @@
+﻿using System.Collections.Generic;
+using Assets.Scripts.GameManager;
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 [DefaultExecutionOrder(1000)]
 public class LocalPlayerCameraFollow : MonoBehaviour
 {
+    private const string DefaultOverrideKey = "Default";
+    private const string MenuSceneName = "MenuScene";
+    private const string LobbySceneName = "LobbyScene";
+    private const string GameSceneName = "MangoMapOnline";
+
     public static float CurrentYaw { get; private set; }
 
-    // UI bật cờ này khi cần người chơi thao tác bằng chuột.
-    // Camera không được tự khóa chuột cho tới khi UI nhả cờ.
-    private static bool uiCursorOverride;
+    // Named UI cursor overrides prevent one UI system (e.g. ThiefCardSelectionUI)
+    // from clearing another UI system's cursor unlock (e.g. MatchResultUIController).
+    private static readonly HashSet<string> ActiveUICursorOverrides = new();
+    private static bool sceneHookRegistered;
+
+    public static bool IsUICursorOverrideActive => ActiveUICursorOverrides.Count > 0;
 
     [Header("Mouse Look")]
     [SerializeField] private float mouseSensitivity = 0.12f;
@@ -27,25 +38,29 @@ public class LocalPlayerCameraFollow : MonoBehaviour
     [SerializeField] private float spectatorShoulderOffset = 0.45f;
 
     [Header("Anti-Jitter")]
-    [Tooltip("Giảm rung vị trí camera khi Transform cập nhật từ network.")]
+    [Tooltip("Giáº£m rung vá»‹ trÃ­ camera khi Transform cáº­p nháº­t tá»« network.")]
     [SerializeField] private float followSmoothTime = 0.045f;
 
     [Header("Camera Collision")]
-    [Tooltip("Chỉ những Layer được chọn mới có thể chặn camera.")]
+    [Tooltip("Chá»‰ nhá»¯ng Layer Ä‘Æ°á»£c chá»n má»›i cÃ³ thá»ƒ cháº·n camera.")]
     [SerializeField] private LayerMask collisionLayers = ~0;
     [SerializeField] private float collisionRadius = 0.25f;
     [SerializeField] private float collisionBuffer = 0.08f;
-    [Tooltip("Tốc độ camera lùi ra khi hết vật cản.")]
+    [Tooltip("Tá»‘c Ä‘á»™ camera lÃ¹i ra khi háº¿t váº­t cáº£n.")]
     [SerializeField] private float collisionReturnSpeed = 8f;
 
     [Header("Cursor")]
     [SerializeField] private bool ignoreHostJoinPanel = true;
 
     private Transform target;
+    private NetworkMatchState matchState;
     private bool spectatorMode;
+    private bool userManuallyUnlockedCursor;
+    private bool hasAutoLockedForPlayingPhase;
     private float yaw;
     private float pitch = 12f;
     private float nextSearchTime;
+    private float nextMatchStateSearchTime;
     private Vector3 smoothedPivot;
     private Vector3 pivotVelocity;
     private float currentDistance;
@@ -56,35 +71,143 @@ public class LocalPlayerCameraFollow : MonoBehaviour
     public Transform CurrentTarget => target;
 
     /// <summary>
-    /// Gọi true khi UI cần chuột (card selection, menu, inventory...); false khi UI đóng.
+    /// Legacy overload routed through the default override key.
+    /// Prefer SetUICursorOverride(ownerKey, active) so independent UI systems cannot clobber each other.
     /// </summary>
     public static void SetUICursorOverride(bool active)
     {
-        uiCursorOverride = active;
+        SetUICursorOverride(DefaultOverrideKey, active);
+    }
+
+    /// <summary>
+    /// Scoped UI cursor override: while any owner holds an active override,
+    /// the cursor remains unlocked and visible and camera mouse-look / click-to-lock are suppressed.
+    /// </summary>
+    public static void SetUICursorOverride(string ownerKey, bool active)
+    {
+        string key = string.IsNullOrEmpty(ownerKey) ? DefaultOverrideKey : ownerKey;
 
         if (active)
         {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            ActiveUICursorOverrides.Add(key);
+            ApplyUnlockedCursor();
         }
+        else
+        {
+            ActiveUICursorOverrides.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Clears all UI cursor overrides and ensures the cursor stays visible and unlocked
+    /// during transitions back to LobbyScene or MenuScene.
+    /// </summary>
+    public static void PrepareForMenuOrLobbyTransition()
+    {
+        ActiveUICursorOverrides.Clear();
+        ApplyUnlockedCursor();
+    }
+
+    private static void ApplyUnlockedCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.None)
+            Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible)
+            Cursor.visible = true;
+    }
+
+    private static void ApplyLockedCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.Locked)
+            Cursor.lockState = CursorLockMode.Locked;
+        if (Cursor.visible)
+            Cursor.visible = false;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
-        uiCursorOverride = false;
+        ActiveUICursorOverrides.Clear();
         CurrentYaw = 0f;
+
+        if (sceneHookRegistered)
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            sceneHookRegistered = false;
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureSceneHookRegistered()
+    {
+        if (sceneHookRegistered)
+            return;
+
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+        sceneHookRegistered = true;
+
+        string activeScene = SceneManager.GetActiveScene().name;
+        if (activeScene == MenuSceneName || activeScene == LobbySceneName)
+            PrepareForMenuOrLobbyTransition();
+    }
+
+    private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == MenuSceneName || scene.name == LobbySceneName)
+        {
+            PrepareForMenuOrLobbyTransition();
+        }
+        else if (scene.name == GameSceneName)
+        {
+            ActiveUICursorOverrides.Clear();
+        }
     }
 
     private void Awake()
     {
+        EnsureSceneHookRegistered();
         yaw = transform.eulerAngles.y;
         CurrentYaw = yaw;
         currentDistance = cameraDistance;
     }
 
+    private void OnEnable()
+    {
+        NetworkMatchState.PhaseChanged -= HandleMatchPhaseChanged;
+        NetworkMatchState.PhaseChanged += HandleMatchPhaseChanged;
+        ResolveMatchState();
+        SyncCursorForCurrentMatchPhase();
+    }
+
+    private void OnDisable()
+    {
+        NetworkMatchState.PhaseChanged -= HandleMatchPhaseChanged;
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus)
+            return;
+
+        if (ShouldForceCursorUnlocked())
+        {
+            ApplyUnlockedCursor();
+        }
+        else if (IsMatchInPlayingPhase() && !userManuallyUnlockedCursor)
+        {
+            ApplyLockedCursor();
+        }
+    }
+
     private void Update()
     {
+        if (!HasValidMatchState() && Time.unscaledTime >= nextMatchStateSearchTime)
+        {
+            nextMatchStateSearchTime = Time.unscaledTime + 0.25f;
+            ResolveMatchState();
+            SyncCursorForCurrentMatchPhase();
+        }
+
         HandleCursor();
         HandleMouseLook();
         CurrentYaw = yaw;
@@ -194,7 +317,7 @@ public class LocalPlayerCameraFollow : MonoBehaviour
     {
         if (Mouse.current == null ||
             Cursor.lockState != CursorLockMode.Locked ||
-            uiCursorOverride)
+            ShouldForceCursorUnlocked())
             return;
 
         Vector2 mouseDelta = Mouse.current.delta.ReadValue();
@@ -206,19 +329,25 @@ public class LocalPlayerCameraFollow : MonoBehaviour
 
     private void HandleCursor()
     {
-        // Quan trọng: UI đang mở thì ép trạng thái unlocked và thoát sớm.
-        // Không xử lý click/tab/escape để tránh camera khóa lại chuột sau UI.
-        if (uiCursorOverride)
+        // Authoritative guard: while any UI cursor override is active (e.g. Card Selection,
+        // Match Result screen) OR the match has reached Finished/Aborted, keep the cursor
+        // unlocked and visible and never allow click/Tab to re-lock it.
+        if (ShouldForceCursorUnlocked())
         {
-            if (Cursor.lockState != CursorLockMode.None)
-                Cursor.lockState = CursorLockMode.None;
-            if (!Cursor.visible)
-                Cursor.visible = true;
+            ApplyUnlockedCursor();
+            return;
+        }
+
+        if (!hasAutoLockedForPlayingPhase && IsMatchInPlayingPhase() && Application.isFocused && !userManuallyUnlockedCursor)
+        {
+            hasAutoLockedForPlayingPhase = true;
+            ApplyLockedCursor();
             return;
         }
 
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
+            userManuallyUnlockedCursor = true;
             UnlockCursor();
             return;
         }
@@ -226,9 +355,15 @@ public class LocalPlayerCameraFollow : MonoBehaviour
         if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
         {
             if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                userManuallyUnlockedCursor = true;
                 UnlockCursor();
+            }
             else
+            {
+                userManuallyUnlockedCursor = false;
                 LockCursor();
+            }
             return;
         }
 
@@ -238,7 +373,72 @@ public class LocalPlayerCameraFollow : MonoBehaviour
         if (ignoreHostJoinPanel && IsOverHostJoinPanel())
             return;
 
+        userManuallyUnlockedCursor = false;
         LockCursor();
+    }
+
+    private bool ShouldForceCursorUnlocked()
+    {
+        return IsUICursorOverrideActive || IsMatchEndedPhase();
+    }
+
+    private bool HasValidMatchState()
+    {
+        return matchState != null && matchState.Object != null && matchState.Object.IsValid;
+    }
+
+    private bool IsMatchEndedPhase()
+    {
+        return HasValidMatchState() &&
+               (matchState.Phase == NetworkMatchPhase.Finished || matchState.Phase == NetworkMatchPhase.Aborted);
+    }
+
+    private bool IsMatchInPlayingPhase()
+    {
+        return HasValidMatchState() && matchState.Phase == NetworkMatchPhase.Playing;
+    }
+
+    private void ResolveMatchState()
+    {
+        if (HasValidMatchState())
+            return;
+
+        NetworkMatchState[] states = FindObjectsByType<NetworkMatchState>();
+        for (int i = 0; i < states.Length; i++)
+        {
+            NetworkMatchState candidate = states[i];
+            if (candidate != null && candidate.Object != null && candidate.Object.IsValid)
+            {
+                matchState = candidate;
+                return;
+            }
+        }
+    }
+
+    private void HandleMatchPhaseChanged(NetworkMatchState state)
+    {
+        if (state != null && state.Object != null && state.Object.IsValid)
+            matchState = state;
+
+        SyncCursorForCurrentMatchPhase();
+    }
+
+    private void SyncCursorForCurrentMatchPhase()
+    {
+        if (!HasValidMatchState())
+            return;
+
+        if (IsMatchEndedPhase())
+        {
+            hasAutoLockedForPlayingPhase = false;
+            userManuallyUnlockedCursor = false;
+            ApplyUnlockedCursor();
+        }
+        else if (IsMatchInPlayingPhase() && !IsUICursorOverrideActive && Application.isFocused && !userManuallyUnlockedCursor)
+        {
+            hasAutoLockedForPlayingPhase = true;
+            ApplyLockedCursor();
+        }
     }
 
     private bool IsOverHostJoinPanel()
@@ -247,7 +447,7 @@ public class LocalPlayerCameraFollow : MonoBehaviour
             return false;
 
         Vector2 mousePosition = Mouse.current.position.ReadValue();
-        // OnGUI dùng tọa độ gốc ở góc trên trái.
+        // OnGUI dÃ¹ng tá»a Ä‘á»™ gá»‘c á»Ÿ gÃ³c trÃªn trÃ¡i.
         return mousePosition.x >= 0f &&
                mousePosition.x <= 340f &&
                mousePosition.y >= Screen.height - 250f &&
@@ -256,17 +456,15 @@ public class LocalPlayerCameraFollow : MonoBehaviour
 
     private void LockCursor()
     {
-        if (uiCursorOverride)
+        if (ShouldForceCursorUnlocked())
             return;
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        ApplyLockedCursor();
     }
 
     private void UnlockCursor()
     {
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        ApplyUnlockedCursor();
     }
 
     private void FindLocalPlayer()
@@ -338,3 +536,4 @@ public class LocalPlayerCameraFollow : MonoBehaviour
     }
 
 }
+

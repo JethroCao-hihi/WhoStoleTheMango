@@ -57,8 +57,8 @@ namespace MangoHeist.Networking
         private const string MenuSceneName = "MenuScene";
         private const string LobbySceneName = "LobbyScene";
         private const string LobbyScenePath = "Assets/Scenes/phan MInh/LobbyScene.unity";
-        private const string GameSceneName = "GameScene";
-        private const string GameScenePath = "Assets/Scenes/phan MInh/GameScene.unity";
+        private const string GameSceneName = "MangoMapOnline";
+        private const string GameScenePath = "Assets/Scenes/phan MInh/MangoMapOnline.unity";
 
         private static int ResolveSceneBuildIndex(string preferredPath, string sceneName)
         {
@@ -2830,7 +2830,7 @@ namespace MangoHeist.Networking
                     Debug.LogWarning(
                         $"[MatchReadiness][Client] Waiting. ActivePlayers={activePlayers.Length}/{RequiredPlayers}, " +
                         $"LocalPlayer={runner.LocalPlayer}, Attempt={clientReadinessAttemptId}, " +
-                        $"Phase={(matchState != null ? matchState.Phase.ToString() : "NoMatchState")}, " +
+                        $"Phase={FormatMatchPhaseSafe(matchState)}, " +
                         $"RoleSnapshotApplied={hasReceivedRoleRosterSnapshot}, AcceptedRoles={acceptedRoleRoster.Count}/{RequiredPlayers}, RolesReady={rolesReady}, " +
                         $"PlayerSpawnerReady={playerSpawner != null && playerSpawner.IsInitialized}, " +
                         $"PlayerObjectsReady={playerObjectsReady}, InitialMangoesReady={mangoesReady}, " +
@@ -2977,7 +2977,7 @@ namespace MangoHeist.Networking
                     .Select(player => player.ToString()));
                 FailLobbyReturn(
                     $"Lobby return ACK timed out after {LobbyReturnAckTimeoutSeconds:0}s. " +
-                    $"Attempt={matchStartAttemptId}, Phase={(matchState != null ? matchState.Phase.ToString() : "NoMatchState")}, " +
+                    $"Attempt={matchStartAttemptId}, Phase={FormatMatchPhaseSafe(matchState)}, " +
                     $"ACKs={lobbyReturnReadyPlayers.Count}/{activePlayers.Length}, Missing=[{missingPlayers}].");
             }
         }
@@ -3077,7 +3077,7 @@ namespace MangoHeist.Networking
                         $"[MatchReadiness][Client] ACK sent to Host. LocalPlayer={runner.LocalPlayer}, " +
                         $"Attempt={clientReadinessAttemptId}, " +
                         $"ReliableKey={FormatReliableKey(responseKey)}, " +
-                        $"Phase={(matchState != null ? matchState.Phase.ToString() : "NoMatchState")}.",
+                        $"Phase={FormatMatchPhaseSafe(matchState)}.",
                         this);
                 }
                 else
@@ -3143,7 +3143,7 @@ namespace MangoHeist.Networking
                 !readinessTimeoutActive || matchAbortRequested || returnToLobbyRequested)
                 return;
 
-            if (attemptId != matchStartAttemptId || matchState == null ||
+            if (attemptId != matchStartAttemptId || !HasSpawnedMatchState(matchState) ||
                 matchState.Phase != NetworkMatchPhase.NotStarted)
                 return;
 
@@ -3271,7 +3271,7 @@ namespace MangoHeist.Networking
                     readinessFailureSent = false;
                     Debug.Log($"[MatchReadiness][Client] Received Host readiness challenge. " +
                               $"Host={sender}, LocalPlayer={source.LocalPlayer}, Attempt={attemptId}, " +
-                              $"Phase={(matchState != null ? matchState.Phase.ToString() : "NoMatchState")}.", this);
+                              $"Phase={FormatMatchPhaseSafe(matchState)}.", this);
                 }
                 Debug.Log($"[MatchReadiness][Client] Challenge accepted. Runner={source.GetHashCode()}, CallbackPlayer={sender}, LocalPlayer={source.LocalPlayer}, ReliableKey={FormatReliableKey(key)}, ProtocolVersion={data[0]}, MessageType={data[1]}, PayloadLength={data.Length}, AttemptId={attemptId}, TargetPlayerId={BinaryPrimitives.ReadInt32LittleEndian(data.Slice(2 + sizeof(int), sizeof(int)))}.", this);
                 TrySendClientReadinessResponse();
@@ -3310,6 +3310,18 @@ namespace MangoHeist.Networking
                 $"MessageType {data[1]} is not a readiness or lobby-return message");
         }
 
+        private static bool HasSpawnedMatchState(NetworkMatchState state) =>
+            state != null && state.Object != null && state.Object.IsValid;
+
+        private static string FormatMatchPhaseSafe(NetworkMatchState state)
+        {
+            if (state == null)
+                return "NoMatchState";
+            if (state.Object == null || !state.Object.IsValid)
+                return "Unspawned";
+            return state.Phase.ToString();
+        }
+
         private void RejectReadinessChallenge(
             NetworkRunner source,
             PlayerRef sender,
@@ -3340,7 +3352,7 @@ namespace MangoHeist.Networking
                 returnToLobbyRequested || matchAbortRequested)
                 return;
 
-            if (matchState != null &&
+            if (HasSpawnedMatchState(matchState) &&
                 (matchState.Phase == NetworkMatchPhase.Playing || matchState.Phase == NetworkMatchPhase.Finished))
                 return;
 
@@ -3351,7 +3363,7 @@ namespace MangoHeist.Networking
             Debug.LogError(
                 $"[MatchLifecycle][Host] PRE-PLAY ABORT: {reason} | " +
                 $"HostPlayer={runner.LocalPlayer}, Attempt={matchStartAttemptId}, " +
-                $"Phase={(matchState != null ? matchState.Phase.ToString() : "NoMatchState")}",
+                $"Phase={FormatMatchPhaseSafe(matchState)}",
                 this);
             InvokeChangedSafely();
         }
@@ -3361,7 +3373,7 @@ namespace MangoHeist.Networking
             if (runner == null || !runner.IsRunning || !runner.IsServer || returnToLobbyLoadStarted)
                 return;
 
-            if (!allowAfterFinished && matchState != null &&
+            if (!allowAfterFinished && HasSpawnedMatchState(matchState) &&
                 (matchState.Phase == NetworkMatchPhase.Playing || matchState.Phase == NetworkMatchPhase.Finished))
             {
                 matchAbortRequested = false;
@@ -3518,7 +3530,7 @@ namespace MangoHeist.Networking
 
             if (currentRunner.IsServer && !returnToLobbyRequested &&
                 SceneManager.GetActiveScene().name == GameSceneName &&
-                matchState != null && matchState.Phase != NetworkMatchPhase.Playing &&
+                HasSpawnedMatchState(matchState) && matchState.Phase != NetworkMatchPhase.Playing &&
                 matchState.Phase != NetworkMatchPhase.Finished)
             {
                 RequestPrePlayAbort("A new player attempted to join after the Lobby was closed.");
@@ -3549,7 +3561,7 @@ namespace MangoHeist.Networking
                 AdvanceRoleRosterRevision($"active player left: {player}");
                 SendRoleRosterSnapshot(-1, RoleRequestStatus.Snapshot, RoleRequestRejection.None, player);
 
-                NetworkMatchPhase phase = matchState != null
+                NetworkMatchPhase phase = HasSpawnedMatchState(matchState)
                     ? matchState.Phase
                     : NetworkMatchPhase.NotStarted;
                 if ((startGameRequested || SceneManager.GetActiveScene().name == GameSceneName) &&

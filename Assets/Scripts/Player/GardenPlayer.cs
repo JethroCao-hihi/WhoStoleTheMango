@@ -89,10 +89,21 @@ public class GardenPlayer : NetworkBehaviour
 
     public bool CanBeTargetedBy(GardenPlayer owner)
     {
-        return owner != null
-               && this != owner
-               && isActiveAndEnabled
-               && IsAlive;
+        if (owner == null || this == owner || !isActiveAndEnabled || !IsAlive)
+            return false;
+
+        if (roleState == null)
+            roleState = GetComponent<NetworkPlayerRoleState>();
+        if (roleState == null || !roleState.IsThief)
+            return false;
+
+        if (playerController == null)
+            playerController = GetComponent<NetworkPlayerController>();
+        if (playerController != null &&
+            (playerController.IsDead || playerController.IsCaptured || playerController.IsDowned || playerController.IsBeingCarried))
+            return false;
+
+        return true;
     }
 
 

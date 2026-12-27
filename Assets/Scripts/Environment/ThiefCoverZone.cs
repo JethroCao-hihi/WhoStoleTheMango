@@ -28,6 +28,13 @@ public sealed class ThiefCoverZone : MonoBehaviour
 
     private void ConfigureTrigger()
     {
+        if (GetComponent<NetworkPlayerController>() != null || GetComponent<CharacterController>() != null)
+        {
+            Debug.LogWarning("[ThiefCoverZone] Attached to a player/CharacterController object; disabling to avoid turning the player collider into a trigger.", this);
+            enabled = false;
+            return;
+        }
+
         zoneCollider = GetComponent<Collider>();
         if (zoneCollider == null)
         {

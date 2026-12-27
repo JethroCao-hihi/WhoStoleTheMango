@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Assets.Scripts.GameManager;
 using Fusion;
 using UnityEngine;
 
@@ -33,6 +34,8 @@ public class GardenDog : NetworkBehaviour
 
     [Header("Animation")]
     [SerializeField] private Animator animator;
+
+    [Networked] private NetworkBool IsRunningNet { get; set; }
 
     private static readonly int IsRunning =
     Animator.StringToHash("isRunning");
@@ -71,6 +74,11 @@ public class GardenDog : NetworkBehaviour
         {
             if (Object != null && Object.IsValid) Runner.Despawn(Object);
             else Destroy(gameObject);
+            return;
+        }
+        if (Object != null && Object.IsValid && !NetworkMatchState.IsRunnerInPlayingPhase(Runner))
+        {
+            IsRunningNet = false;
             return;
         }
         if (grid == null || !grid.isActiveAndEnabled)
@@ -129,16 +137,25 @@ public class GardenDog : NetworkBehaviour
                  && !canAttack
                  && moved.sqrMagnitude > 0.000001f;
 
+    if (Object != null && Object.IsValid && Object.HasStateAuthority)
+        IsRunningNet = isRunning;
+
     if (animator != null)
-{
-    animator.SetBool(IsRunning, isRunning);
-}
+    {
+        animator.SetBool(IsRunning, isRunning);
+    }
 
         if (canAttack && Time.time >= nextAttackTime)
         {
             nextAttackTime = Time.time + attackCooldown;
             Target.TakeOwnerDamage(damage, owner);
         }
+    }
+
+    public override void Render()
+    {
+        if (animator != null && Object != null && Object.IsValid)
+            animator.SetBool(IsRunning, IsRunningNet);
     }
 
     private void FindReachableTarget()

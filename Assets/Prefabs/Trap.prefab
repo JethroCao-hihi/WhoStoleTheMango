@@ -184,9 +184,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 7165785063600655583}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 401a1840219049f4c853896d852832bd, type: 3}
+  m_Script: {fileID: 11500000, guid: 9bd8fed7384c4ca4898faf340f2a488c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GardenTrap
+  m_EditorClassIdentifier: Assembly-CSharp::OnlineGarden.GardenTrap
   armDelay: 0.5
   rootDuration: 2
   damage: 10
@@ -210,6 +210,7 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 1384230218316101839}
+  - {fileID: 3712380188537733066}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &1384230218316101839
 MonoBehaviour:

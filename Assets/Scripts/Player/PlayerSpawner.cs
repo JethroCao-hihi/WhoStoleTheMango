@@ -20,12 +20,24 @@ namespace MangoHeist.Networking
         // The 2-player Thief-only demo simply uses the first two slots.
         private static readonly Vector3[] SpawnPositions =
         {
-            new(-3f, 1f, -2f),
-            new(-1.5f, 1f, -2f),
-            new(0f, 1f, -2f),
-            new(1.5f, 1f, -2f),
-            new(3f, 1f, -2f)
+            new(-23f, 7.5f, -24f),
+            new(-21.5f, 7.5f, -24f),
+            new(-20f, 7.5f, -24f),
+            new(-18.5f, 7.5f, -24f),
+            new(-17f, 7.5f, -24f)
         };
+
+        [Header("Role Spawn Points")]
+        [Tooltip("Điểm spawn dành riêng cho OrchardOwner. Nếu để trống sẽ dùng vị trí mặc định.")]
+        [SerializeField] private Transform ownerSpawnPoint;
+
+        [Tooltip("Điểm spawn dành riêng cho Thief. Nếu có nhiều Thief, các Thief sẽ tự giãn ngang quanh điểm này.")]
+        [SerializeField] private Transform thiefSpawnPoint;
+
+        [Tooltip("Tùy chọn: Danh sách nhiều điểm spawn riêng cho từng Thief (ưu tiên dùng nếu có phần tử).")]
+        [SerializeField] private Transform[] thiefSpawnPoints;
+
+        [SerializeField, Min(0.5f)] private float thiefSpawnSpacing = 1.5f;
 
         [SerializeField] private NetworkObject playerPrefab;
 
@@ -233,18 +245,19 @@ namespace MangoHeist.Networking
                     cached != null && cached.IsValid)
                     return AssignAcceptedRole(cached, acceptedRole);
 
-                int slot = FindFreeSpawnSlot();
+                int slot = FindFreeSpawnSlot(acceptedRole);
                 if (slot < 0)
                 {
-                    Debug.LogError($"Cannot spawn {player}: all {SpawnPositions.Length} player slots are occupied.", this);
+                    Debug.LogError($"Cannot spawn {player}: no free spawn slot for role {acceptedRole}.", this);
                     return false;
                 }
 
                 playerSlots[player] = slot;
+                ResolveSpawnPose(acceptedRole, slot, out Vector3 spawnPosition, out Quaternion spawnRotation);
                 NetworkObject spawned = runner.Spawn(
                     playerPrefab,
-                    SpawnPositions[slot],
-                    Quaternion.identity,
+                    spawnPosition,
+                    spawnRotation,
                     player);
 
                 if (spawned == null || !spawned.IsValid)
@@ -263,7 +276,7 @@ namespace MangoHeist.Networking
 
                 playerObjects[player] = spawned;
                 Debug.Log(
-                    $"Spawned {spawned.name} for {player} at {SpawnPositions[slot]} " +
+                    $"Spawned {spawned.name} for {player} at {spawnPosition} " +
                     $"(Role={acceptedRole}, StateAuthority={spawned.HasStateAuthority}, InputAuthority={spawned.InputAuthority}).",
                     this);
                 return true;
@@ -324,9 +337,94 @@ namespace MangoHeist.Networking
             role == NetworkPlayerTeam.Thief ||
             role == NetworkPlayerTeam.OrchardOwner;
 
-        private int FindFreeSpawnSlot()
+        private void ResolveSpawnPose(
+            NetworkPlayerTeam role,
+            int slot,
+            out Vector3 spawnPosition,
+            out Quaternion spawnRotation)
         {
-            for (int slot = 0; slot < SpawnPositions.Length; slot++)
+            Vector3 nominalPosition;
+            spawnRotation = Quaternion.identity;
+
+            if (role == NetworkPlayerTeam.OrchardOwner)
+            {
+                if (ownerSpawnPoint != null)
+                {
+                    nominalPosition = ownerSpawnPoint.position;
+                    spawnRotation = Quaternion.Euler(0f, ownerSpawnPoint.eulerAngles.y, 0f);
+                }
+                else
+                {
+                    nominalPosition = SpawnPositions[0];
+                }
+            }
+            else
+            {
+                int thiefIndex = Mathf.Max(0, slot - 1);
+                Transform customPoint = GetThiefSpawnTransform(thiefIndex);
+                if (customPoint != null)
+                {
+                    nominalPosition = customPoint.position;
+                    spawnRotation = Quaternion.Euler(0f, customPoint.eulerAngles.y, 0f);
+                }
+                else if (thiefSpawnPoint != null)
+                {
+                    nominalPosition = thiefSpawnPoint.position + thiefSpawnPoint.right * (thiefIndex * thiefSpawnSpacing);
+                    spawnRotation = Quaternion.Euler(0f, thiefSpawnPoint.eulerAngles.y, 0f);
+                }
+                else
+                {
+                    nominalPosition = SpawnPositions[Mathf.Clamp(slot, 0, SpawnPositions.Length - 1)];
+                }
+            }
+
+            spawnPosition = ResolveGroundSpawnPosition(nominalPosition);
+        }
+
+        private Transform GetThiefSpawnTransform(int thiefIndex)
+        {
+            if (thiefSpawnPoints == null || thiefSpawnPoints.Length == 0)
+                return null;
+
+            if (thiefIndex < thiefSpawnPoints.Length && thiefSpawnPoints[thiefIndex] != null)
+                return thiefSpawnPoints[thiefIndex];
+
+            for (int i = 0; i < thiefSpawnPoints.Length; i++)
+            {
+                if (thiefSpawnPoints[i] != null)
+                    return thiefSpawnPoints[i];
+            }
+
+            return null;
+        }
+
+        private static Vector3 ResolveGroundSpawnPosition(Vector3 nominalPosition)
+        {
+            // Raycast from just above the authored spawn point first so roofs/tree canopies above it don't hijack the spawn height.
+            Vector3 localOrigin = new Vector3(nominalPosition.x, nominalPosition.y + 2f, nominalPosition.z);
+            if (Physics.Raycast(localOrigin, Vector3.down, out RaycastHit localHit, 10f, ~0, QueryTriggerInteraction.Ignore))
+                return new Vector3(nominalPosition.x, localHit.point.y + 1.15f, nominalPosition.z);
+
+            Terrain terrain = Terrain.activeTerrain;
+            if (terrain != null)
+            {
+                float terrainY = terrain.SampleHeight(nominalPosition) + terrain.transform.position.y;
+                return new Vector3(nominalPosition.x, terrainY + 1.15f, nominalPosition.z);
+            }
+
+            Vector3 highOrigin = new Vector3(nominalPosition.x, nominalPosition.y + 50f, nominalPosition.z);
+            if (Physics.Raycast(highOrigin, Vector3.down, out RaycastHit highHit, 150f, ~0, QueryTriggerInteraction.Ignore))
+                return new Vector3(nominalPosition.x, highHit.point.y + 1.15f, nominalPosition.z);
+
+            return nominalPosition;
+        }
+
+        private int FindFreeSpawnSlot(NetworkPlayerTeam role)
+        {
+            if (role == NetworkPlayerTeam.OrchardOwner)
+                return !playerSlots.Values.Contains(0) ? 0 : -1;
+
+            for (int slot = 1; slot < SpawnPositions.Length; slot++)
             {
                 if (!playerSlots.Values.Contains(slot))
                     return slot;

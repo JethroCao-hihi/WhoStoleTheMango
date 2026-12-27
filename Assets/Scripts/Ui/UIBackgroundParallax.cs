@@ -1,11 +1,13 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace MangoHeist.UI
 {
     /// <summary>
     /// Gentle 2D Mouse Parallax + ambient breathing drift for full-screen background artwork (e.g. LoginScene).
-    /// Applies a slight overscan scale so edges never expose gaps while shifting opposite the cursor.
+    /// Also envelopes the parent Canvas while preserving the artwork's native aspect ratio so 21:9 phones and 4:3 tablets
+    /// never stretch or show edge gaps!
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(RectTransform))]
@@ -16,11 +18,15 @@ namespace MangoHeist.UI
         [SerializeField, Range(1f, 12f)] private float smoothSpeed = 4.5f;
         [SerializeField, Range(0f, 6f)] private float breathPixels = 3.5f;
         [SerializeField, Range(0.1f, 1.5f)] private float breathFrequency = 0.45f;
+        [SerializeField] private bool preserveSpriteAspect = true;
 
         private RectTransform rectTransform;
+        private RectTransform parentRect;
+        private Image targetImage;
         private Vector2 baseAnchoredPos;
         private Vector3 baseScale = Vector3.one;
         private Vector2 smoothedNorm;
+        private Vector2 lastParentSize = new Vector2(-1f, -1f);
         private bool cached;
 
         private void Awake() => CacheBase();
@@ -28,6 +34,8 @@ namespace MangoHeist.UI
         private void OnEnable()
         {
             CacheBase();
+            lastParentSize = new Vector2(-1f, -1f);
+            ApplyAspectEnvelopeIfNeeded();
             if (cached && rectTransform != null)
                 rectTransform.localScale = baseScale * overscanScale;
         }
@@ -41,10 +49,17 @@ namespace MangoHeist.UI
             }
         }
 
+        private void OnRectTransformDimensionsChange()
+        {
+            ApplyAspectEnvelopeIfNeeded();
+        }
+
         private void Update()
         {
             if (!cached || rectTransform == null)
                 return;
+
+            ApplyAspectEnvelopeIfNeeded();
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (dt <= 0f) return;
@@ -68,9 +83,48 @@ namespace MangoHeist.UI
             rectTransform.anchoredPosition = baseAnchoredPos + offset;
         }
 
+        private void ApplyAspectEnvelopeIfNeeded()
+        {
+            if (!preserveSpriteAspect || rectTransform == null) return;
+            if (parentRect == null) parentRect = rectTransform.parent as RectTransform;
+            if (parentRect == null) return;
+
+            Vector2 pSize = parentRect.rect.size;
+            if (pSize.x <= 1f || pSize.y <= 1f) return;
+            if (Mathf.Abs(pSize.x - lastParentSize.x) < 0.5f && Mathf.Abs(pSize.y - lastParentSize.y) < 0.5f)
+                return;
+
+            lastParentSize = pSize;
+
+            float spriteAspect = 16f / 9f;
+            if (targetImage == null) targetImage = GetComponent<Image>();
+            if (targetImage != null && targetImage.sprite != null && targetImage.sprite.rect.height > 0f)
+                spriteAspect = targetImage.sprite.rect.width / targetImage.sprite.rect.height;
+
+            float parentAspect = pSize.x / pSize.y;
+            rectTransform.anchorMin = Vector2.zero;
+            rectTransform.anchorMax = Vector2.one;
+            rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+            if (parentAspect > spriteAspect)
+            {
+                // Wider than art (e.g. 20:9 iPhone Landscape): match width, expand height so art never stretches!
+                float targetH = pSize.x / spriteAspect;
+                rectTransform.sizeDelta = new Vector2(0f, Mathf.Max(0f, targetH - pSize.y));
+            }
+            else
+            {
+                // Taller/narrower than art (e.g. 4:3 iPad or Portrait): match height, expand width!
+                float targetW = pSize.y * spriteAspect;
+                rectTransform.sizeDelta = new Vector2(Mathf.Max(0f, targetW - pSize.x), 0f);
+            }
+        }
+
         private void CacheBase()
         {
             if (rectTransform == null) rectTransform = GetComponent<RectTransform>();
+            if (parentRect == null && rectTransform != null) parentRect = rectTransform.parent as RectTransform;
+            if (targetImage == null) targetImage = GetComponent<Image>();
             if (!cached && rectTransform != null)
             {
                 baseAnchoredPos = rectTransform.anchoredPosition;

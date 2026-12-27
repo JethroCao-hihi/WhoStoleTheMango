@@ -130,9 +130,9 @@ namespace MangoHeist.EditorTools
                         OpenSceneSafe(MenuScenePath);
                     }
 
-                    if (GUILayout.Button("2. Mo Play Mode Scenarios", GUILayout.Height(30)))
+                    if (GUILayout.Button("2. Mo Multiplayer Play Mode (Bat/Tat Player 2 & 3)", GUILayout.Height(30)))
                     {
-                        OpenPlayModeScenariosWindow();
+                        OpenMultiplayerPlayModeWindow();
                     }
                 }
 
@@ -278,6 +278,22 @@ namespace MangoHeist.EditorTools
         {
             return Type.GetType("Unity.PlayMode.Editor.PlayModeScenariosWindow, UnityEditor.PlayModeModule") != null ||
                    Type.GetType("Unity.Multiplayer.PlayMode.Editor.MultiplayerWindow, UnityEditor.MultiplayerModule") != null;
+        }
+
+        private static void OpenMultiplayerPlayModeWindow()
+        {
+            if (EditorApplication.ExecuteMenuItem("Window/Multiplayer/Multiplayer Play Mode"))
+                return;
+
+            Type mppmWin = Type.GetType("Unity.Multiplayer.PlayMode.Editor.MultiplayerWindow, UnityEditor.MultiplayerModule") ??
+                           Type.GetType("Unity.Multiplayer.Playmode.Editor.VirtualPlayersWindow, Unity.Multiplayer.Playmode.Editor");
+            if (mppmWin != null)
+            {
+                GetWindow(mppmWin).Show();
+                return;
+            }
+
+            OpenPlayModeScenariosWindow();
         }
 
         private static void OpenPlayModeScenariosWindow()

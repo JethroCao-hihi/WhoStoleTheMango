@@ -1,3 +1,4 @@
+using MangoHeist.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -55,6 +56,10 @@ public sealed class ThiefInventoryUI : MonoBehaviour
             return;
         }
 
+        int prevCarried = lastCarried;
+        int prevDeposited = lastTeamDeposited;
+        bool carriedIncreased = prevCarried >= 0 && safeCarried > prevCarried;
+        bool depositedIncreased = prevDeposited >= 0 && safeDeposited > prevDeposited;
         lastCarried = safeCarried;
         lastMaxCarry = safeMaxCarry;
         lastTeamDeposited = safeDeposited;
@@ -70,6 +75,26 @@ public sealed class ThiefInventoryUI : MonoBehaviour
         else if (mangoCountText != null)
         {
             mangoCountText.text = $"Túi: {safeCarried}/{safeMaxCarry} | Đội: {safeDeposited}/{safeGoal}";
+        }
+
+        if (mangoCountText != null)
+        {
+            UIHudPulseFeedback bagFb = UIHudPulseFeedback.GetOrAdd(mangoCountText.gameObject);
+            if (carriedIncreased)
+            {
+                bagFb?.PlayReadyPop(new Color(1f, 0.92f, 0.42f, 1f));
+                RectTransform target = mangoIcon != null ? mangoIcon.rectTransform : mangoCountText.rectTransform;
+                UIFlyingMangoJuice.PlayToTarget(target, safeCarried - prevCarried, isDelivery: false);
+            }
+            bagFb?.SetUrgentPulse(safeCarried >= safeMaxCarry, new Color(1f, 0.56f, 0.24f, 1f));
+        }
+
+        if (depositedIncreased)
+        {
+            RectTransform deliverTarget = teamProgressText != null
+                ? teamProgressText.rectTransform
+                : (teamProgressSlider != null ? teamProgressSlider.GetComponent<RectTransform>() : null);
+            UIFlyingMangoJuice.PlayToTarget(deliverTarget, safeDeposited - prevDeposited, isDelivery: true);
         }
 
         if (teamProgressSlider != null)

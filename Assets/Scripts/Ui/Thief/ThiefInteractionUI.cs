@@ -17,6 +17,7 @@ public sealed class ThiefInteractionUI : MonoBehaviour
     private const string RescueKey = "R";
 
     [Header("Interaction Visual Elements")]
+    [SerializeField] private GameObject promptContainerRoot;
     [SerializeField] private GameObject keyBadgeRoot;
     [SerializeField] private TMP_Text keyBadgeText;
     [SerializeField] private TMP_Text primaryActionText;
@@ -172,6 +173,9 @@ public sealed class ThiefInteractionUI : MonoBehaviour
         lastSecondary = null;
         lastProgressValue = -1f;
 
+        if (promptContainerRoot != null)
+            promptContainerRoot.SetActive(false);
+
         if (keyBadgeRoot != null)
             keyBadgeRoot.SetActive(false);
 
@@ -205,6 +209,8 @@ public sealed class ThiefInteractionUI : MonoBehaviour
 
         if (!initialized || !lastShowPrompt)
         {
+            if (promptContainerRoot != null)
+                promptContainerRoot.SetActive(true);
             if (keyBadgeRoot != null)
                 keyBadgeRoot.SetActive(true);
             if (primaryActionText != null)

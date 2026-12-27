@@ -102,8 +102,11 @@ namespace MangoHeist.UI
 
             unlockedCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefUnlockedLevelKey, 1), 1, levels.Length);
 
+            int clearedCount = Mathf.Clamp(unlockedCount - 1, 0, levels.Length);
+            int pct = Mathf.RoundToInt((float)unlockedCount / levels.Length * 100f);
+
             if (progressSummaryText != null)
-                progressSummaryText.text = $"<b>TIẾN ĐỘ CHIẾN DỊCH:</b> <color=#FFD147>{unlockedCount}/{levels.Length} MÀN</color>  •  Độ khó tăng dần từ Chủ Vườn → Chòi Canh → Chó Tuần Tra";
+                progressSummaryText.text = $"<b>CHINH PHỤC VƯỜN XOÀI:</b> <color=#FFD147>{unlockedCount}/{levels.Length} MÀN ({pct}%)</color>  •  <color=#7CFC88>Đã qua: {clearedCount} ★</color>";
 
             if (progressBarFill != null && levels.Length > 0)
                 progressBarFill.fillAmount = Mathf.Clamp01((float)unlockedCount / levels.Length);
@@ -115,9 +118,14 @@ namespace MangoHeist.UI
                 if (card == null || cfg == null) continue;
 
                 bool unlocked = (i + 1) <= unlockedCount;
+                bool cleared = (i + 1) < unlockedCount;
+                bool isCurrentNext = (i + 1) == unlockedCount;
 
                 if (card.levelHeaderText != null)
-                    card.levelHeaderText.text = $"MÀN {cfg.levelNumber}";
+                {
+                    string timeTag = cfg.nightFactor >= 0.65f ? " • ĐÊM" : (cfg.nightFactor >= 0.25f ? " • CHIỀU" : "");
+                    card.levelHeaderText.text = $"MÀN {cfg.levelNumber}{timeTag}";
+                }
 
                 if (card.levelNameText != null)
                     card.levelNameText.text = cfg.levelName;
@@ -126,21 +134,75 @@ namespace MangoHeist.UI
                     card.detailsText.text = $"<color=#FFD147>Xoài:</color> <b>{cfg.targetMangoes}</b>  •  <b>{Mathf.RoundToInt(cfg.timeLimitSeconds)}s</b>\n<color=#9FD4FF>Tháp:</color> <b>{cfg.activeWatchtowers}</b>  •  <color=#FFAE70>Chó:</color> <b>{cfg.roamingDogCount}</b>";
 
                 if (card.buttonLabelText != null)
-                    card.buttonLabelText.text = unlocked ? "CHƠI" : "KHÓA";
+                    card.buttonLabelText.text = !unlocked ? "KHÓA" : (isCurrentNext ? "CHƠI NGAY" : "CHƠI LẠI");
+
+                Transform cardRoot = card.cardBackground != null
+                    ? card.cardBackground.transform
+                    : (card.playButton != null ? card.playButton.transform.parent : null);
 
                 if (card.playButton != null)
                 {
                     card.playButton.interactable = unlocked;
-                    Transform lockObj = card.playButton.transform.parent != null ? card.playButton.transform.parent.Find("LockOverlay") : null;
+                    Transform lockObj = cardRoot != null ? cardRoot.Find("LockOverlay") : null;
                     if (lockObj != null) lockObj.gameObject.SetActive(!unlocked);
                 }
 
+                if (cardRoot != null)
+                {
+                    Transform clearedBadge = cardRoot.Find("ClearedStarBadge");
+                    if (clearedBadge != null)
+                        clearedBadge.gameObject.SetActive(cleared);
+
+                    Transform diffBadge = cardRoot.Find("DifficultyBadge");
+                    if (diffBadge != null)
+                        ApplyDifficultyBadge(diffBadge, cfg.levelNumber, unlocked);
+                }
+
                 if (card.cardBackground != null)
-                    card.cardBackground.color = unlocked ? unlockedCardColor : lockedCardColor;
+                {
+                    if (!unlocked) card.cardBackground.color = lockedCardColor;
+                    else if (isCurrentNext) card.cardBackground.color = new Color(1f, 0.96f, 0.82f, 1f);
+                    else card.cardBackground.color = unlockedCardColor;
+                }
             }
 
             if (unlockAllTestButton != null)
                 unlockAllTestButton.gameObject.SetActive(unlockedCount < levels.Length);
+        }
+
+        private static void ApplyDifficultyBadge(Transform badgeRoot, int levelNumber, bool unlocked)
+        {
+            string label;
+            Color bgCol;
+            if (levelNumber <= 2)
+            {
+                label = "DỄ";
+                bgCol = new Color(0.18f, 0.62f, 0.30f, 0.96f);
+            }
+            else if (levelNumber <= 5)
+            {
+                label = "VỪA";
+                bgCol = new Color(0.76f, 0.56f, 0.10f, 0.96f);
+            }
+            else if (levelNumber <= 8)
+            {
+                label = "KHÓ";
+                bgCol = new Color(0.84f, 0.38f, 0.12f, 0.96f);
+            }
+            else
+            {
+                label = "CỰC KHÓ";
+                bgCol = new Color(0.76f, 0.16f, 0.18f, 0.96f);
+            }
+
+            if (!unlocked)
+                bgCol = new Color(bgCol.r * 0.45f, bgCol.g * 0.45f, bgCol.b * 0.45f, 0.72f);
+
+            Image bg = badgeRoot.GetComponent<Image>();
+            if (bg != null) bg.color = bgCol;
+
+            TMP_Text txt = badgeRoot.GetComponentInChildren<TMP_Text>(true);
+            if (txt != null) txt.text = label;
         }
 
         private void LaunchLevel(int index)

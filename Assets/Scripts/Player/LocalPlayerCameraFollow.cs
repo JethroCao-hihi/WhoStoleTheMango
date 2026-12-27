@@ -1,3 +1,4 @@
+using MangoHeist.UI.Mobile;
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -192,6 +193,17 @@ public class LocalPlayerCameraFollow : MonoBehaviour
 
     private void HandleMouseLook()
     {
+        if (UIControlModeSettings.IsMobileMode)
+        {
+            Vector2 touchDelta = MobileVirtualInput.ConsumeLookDelta();
+            if (touchDelta.sqrMagnitude > 0.0001f)
+            {
+                yaw = Mathf.Repeat(yaw + touchDelta.x * 0.42f, 360f);
+                pitch = Mathf.Clamp(pitch - touchDelta.y * 0.34f, minPitch, maxPitch);
+            }
+            return;
+        }
+
         if (Mouse.current == null ||
             Cursor.lockState != CursorLockMode.Locked ||
             uiCursorOverride)
@@ -206,9 +218,8 @@ public class LocalPlayerCameraFollow : MonoBehaviour
 
     private void HandleCursor()
     {
-        // Quan trọng: UI đang mở thì ép trạng thái unlocked và thoát sớm.
-        // Không xử lý click/tab/escape để tránh camera khóa lại chuột sau UI.
-        if (uiCursorOverride)
+        // Quan trọng: UI đang mở hoặc đang dùng chế độ Mobile thì ép trạng thái unlocked và thoát sớm.
+        if (uiCursorOverride || UIControlModeSettings.IsMobileMode)
         {
             if (Cursor.lockState != CursorLockMode.None)
                 Cursor.lockState = CursorLockMode.None;

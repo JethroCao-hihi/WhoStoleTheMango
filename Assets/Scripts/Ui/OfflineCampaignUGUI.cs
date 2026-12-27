@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using MangoHeist.UI.Mobile;
 using MangoThiefAI;
 using OfflineCampaign;
 using ThiefPlayer;
@@ -34,6 +35,7 @@ namespace MangoHeist.UI
         [Header("Backdrop & Config")]
         [SerializeField] private UIPanelTransitionConfig transitionConfig;
         [SerializeField] private CanvasGroup modalBackdrop;
+        [SerializeField] private GameObject mobileControlsPrefab;
 
         [Header("In-Game HUD")]
         [SerializeField] private GameObject hudRoot;
@@ -132,6 +134,9 @@ namespace MangoHeist.UI
         private string lastAlertText = string.Empty;
         private string lastPromptText = string.Empty;
         private bool showControlsHint = true;
+        private MobileControlsHUDController spawnedMobileControls;
+        private UITensionVignette tensionVignette;
+        private bool introBannerShown;
 
         public void Bind(OfflineCampaignManager campaignManager)
         {
@@ -158,6 +163,9 @@ namespace MangoHeist.UI
 
                 ApplyControlsHintVisibility();
                 EnsureDynamicHudHelpers();
+                EnsureMobileControlsInstance();
+                UIControlModeSettings.ModeChanged -= HandleControlModeChanged;
+                UIControlModeSettings.ModeChanged += HandleControlModeChanged;
                 manager.MatchStateChanged += HandleMatchStateChanged;
                 HandleMatchStateChanged(manager.MatchState);
             }
@@ -165,8 +173,32 @@ namespace MangoHeist.UI
 
         private void OnDestroy()
         {
+            UIControlModeSettings.ModeChanged -= HandleControlModeChanged;
             if (manager != null)
                 manager.MatchStateChanged -= HandleMatchStateChanged;
+        }
+
+        private void HandleControlModeChanged(UIControlPlatformMode _)
+        {
+            ApplyControlsHintVisibility();
+            if (spawnedMobileControls != null)
+                spawnedMobileControls.RefreshVisibilityAndRole(force: true);
+        }
+
+        private void EnsureMobileControlsInstance()
+        {
+            if (spawnedMobileControls != null) return;
+            spawnedMobileControls = FindAnyObjectByType<MobileControlsHUDController>(FindObjectsInactive.Include);
+            if (spawnedMobileControls != null) return;
+
+            GameObject prefab = mobileControlsPrefab != null
+                ? mobileControlsPrefab
+                : Resources.Load<GameObject>("UI_Mobile/MobileControlsHUD");
+            if (prefab == null) return;
+
+            GameObject inst = Instantiate(prefab);
+            inst.name = "MobileControlsHUD";
+            spawnedMobileControls = inst.GetComponent<MobileControlsHUDController>();
         }
 
         private void Update()
@@ -186,12 +218,14 @@ namespace MangoHeist.UI
                 bool gained = lastDelivered >= 0 && delivered > lastDelivered;
                 if (gained)
                 {
+                    int delta = delivered - lastDelivered;
                     GameAudioManager.Play2D(GameSoundId.ThiefMangoDeliver);
                     if (objectiveText != null)
                     {
                         Transform barTr = objectiveText.transform.parent != null ? objectiveText.transform.parent : objectiveText.transform;
                         StartCoroutine(PunchScaleRoutine(barTr as RectTransform, 1.11f, 0.24f));
-                        SpawnFloatingDelta(barTr as RectTransform, $"+{delivered - lastDelivered} ĐÃ GIAO!", new Color(0.55f, 1f, 0.42f, 1f), new Vector2(0f, -54f));
+                        SpawnFloatingDelta(barTr as RectTransform, $"+{delta} ĐÃ GIAO!", new Color(0.55f, 1f, 0.42f, 1f), new Vector2(0f, -54f));
+                        UIFlyingMangoJuice.PlayToTarget(barTr as RectTransform, delta, isDelivery: true);
                     }
                 }
                 lastDelivered = delivered;
@@ -326,16 +360,28 @@ namespace MangoHeist.UI
                     : $"<b>Thể lực: {Mathf.CeilToInt(thiefController.CurrentStamina)}%</b>";
             }
 
+            // 3b. Tension & Low-Stamina Heartbeat Vignette (WCAG-safe)
+            if (tensionVignette == null)
+                tensionVignette = UITensionVignette.GetOrAdd(GetComponentInParent<Canvas>());
+            if (tensionVignette != null)
+            {
+                bool inDanger = thiefGardenPlayer != null && (thiefGardenPlayer.IsKnockedOut || thiefGardenPlayer.IsCarried);
+                tensionVignette.SetVitalState(thiefController.StaminaNormalized, thiefController.IsExhausted, hpNorm, inDanger);
+            }
+
             // 4. Mango Bag + Pick Juice
             if (mangoBagText != null)
             {
                 int carrying = thiefInventory != null ? thiefInventory.MangoCount : 0;
                 if (lastCarrying >= 0 && carrying > lastCarrying)
                 {
+                    int delta = carrying - lastCarrying;
                     GameAudioManager.Play2D(GameSoundId.ThiefHarvest);
                     Transform bagIcon = statusCardRect != null ? statusCardRect.Find("MangoBagIcon") : null;
-                    StartCoroutine(PunchScaleRoutine((bagIcon != null ? bagIcon : mangoBagText.transform) as RectTransform, 1.34f, 0.26f));
-                    SpawnFloatingDelta(statusCardRect != null ? statusCardRect : mangoBagText.rectTransform, $"+{carrying - lastCarrying} XOÀI!", new Color(1f, 0.88f, 0.24f, 1f), new Vector2(18f, -34f));
+                    RectTransform flyTarget = (bagIcon != null ? bagIcon : mangoBagText.transform) as RectTransform;
+                    StartCoroutine(PunchScaleRoutine(flyTarget, 1.34f, 0.26f));
+                    SpawnFloatingDelta(statusCardRect != null ? statusCardRect : mangoBagText.rectTransform, $"+{delta} XOÀI!", new Color(1f, 0.88f, 0.24f, 1f), new Vector2(18f, -34f));
+                    UIFlyingMangoJuice.PlayToTarget(flyTarget, delta, isDelivery: false);
                 }
                 lastCarrying = carrying;
                 int cap = thiefInventory != null ? thiefInventory.capacity : 5;
@@ -360,10 +406,32 @@ namespace MangoHeist.UI
 
         private void ApplyControlsHintVisibility()
         {
+            bool isMobile = UIControlModeSettings.IsMobileMode;
             if (controlsExpandedRoot != null)
-                controlsExpandedRoot.SetActive(showControlsHint);
+                controlsExpandedRoot.SetActive(!isMobile && showControlsHint);
             if (controlsCollapsedRoot != null)
-                controlsCollapsedRoot.SetActive(!showControlsHint);
+                controlsCollapsedRoot.SetActive(!isMobile && !showControlsHint);
+
+            // Slightly compact top HUD cards in Mobile mode so the center of the phone screen stays wide open!
+            if (hudRoot != null)
+            {
+                Transform statusCard = hudRoot.transform.Find("ThiefStatusCard");
+                if (statusCard != null)
+                    statusCard.localScale = Vector3.one * (isMobile ? 0.84f : 1f);
+
+                Transform objBar = hudRoot.transform.Find("ObjectiveBar");
+                if (objBar != null)
+                    objBar.localScale = Vector3.one * (isMobile ? 0.88f : 1f);
+
+                Transform badgePill = hudRoot.transform.Find("ActiveCardBadgePill");
+                if (badgePill != null)
+                {
+                    RectTransform bRt = badgePill as RectTransform;
+                    if (bRt != null)
+                        bRt.anchoredPosition = new Vector2(22f, isMobile ? -190f : -222f);
+                    badgePill.localScale = Vector3.one * (isMobile ? 0.88f : 1f);
+                }
+            }
         }
 
         private void UpdateAlertBanner()
@@ -411,6 +479,8 @@ namespace MangoHeist.UI
             bool playing = state == CampaignMatchState.Playing;
             if (hudRoot != null)
                 hudRoot.SetActive(playing);
+            if (spawnedMobileControls != null)
+                spawnedMobileControls.RefreshVisibilityAndRole(force: true);
 
             if (playing)
             {
@@ -432,8 +502,19 @@ namespace MangoHeist.UI
                 HideModal(levelSelectModal);
                 HideModal(resultModal);
                 AnimateBackdrop(false);
+
+                if (!introBannerShown && cfg != null)
+                {
+                    introBannerShown = true;
+                    string title = $"MÀN {cfg.levelNumber}  •  {cfg.levelName.ToUpperInvariant()}";
+                    string sub = $"Mục tiêu: Giao <b>{cfg.targetMangoes} Xoài</b>  •  Thời gian: <b>{Mathf.RoundToInt(cfg.timeLimitSeconds)}s</b>";
+                    UILevelIntroBanner.ShowOnCanvas(GetComponentInParent<Canvas>(), title, sub);
+                }
                 return;
             }
+
+            if (tensionVignette != null)
+                tensionVignette.ClearImmediate();
 
             // Unlock cursor cleanly for modal interaction
             Cursor.lockState = CursorLockMode.None;
@@ -525,8 +606,9 @@ namespace MangoHeist.UI
             if (levels == null) return;
 
             int unlockedCount = manager.UnlockedLevelCount;
+            int clearedCount = Mathf.Clamp(unlockedCount - 1, 0, levels.Length);
             if (levelSelectSummaryText != null)
-                levelSelectSummaryText.text = $"Tiến độ: Đã mở {unlockedCount}/{levels.Length} màn — Chọn màn để chơi ngay";
+                levelSelectSummaryText.text = $"<b>CHINH PHỤC:</b> <color=#FFD147>{unlockedCount}/{levels.Length} màn</color>  •  <color=#7CFC88>Đã qua: {clearedCount} ★</color>";
 
             for (int i = 0; i < levelSlots.Length && i < levels.Length; i++)
             {
@@ -535,12 +617,46 @@ namespace MangoHeist.UI
                 if (slot == null || cfg == null) continue;
 
                 bool unlocked = (i + 1) <= unlockedCount;
-                if (slot.headerText != null) slot.headerText.text = $"<b>MÀN {cfg.levelNumber}</b>";
+                bool cleared = (i + 1) < unlockedCount;
+                bool isNext = (i + 1) == unlockedCount;
+                string timeTag = cfg.nightFactor >= 0.65f ? " • ĐÊM" : "";
+
+                if (slot.headerText != null) slot.headerText.text = $"<b>MÀN {cfg.levelNumber}{timeTag}</b>";
                 if (slot.nameText != null) slot.nameText.text = cfg.levelName;
                 if (slot.infoText != null) slot.infoText.text = $"Xoài: {cfg.targetMangoes} | {Mathf.RoundToInt(cfg.timeLimitSeconds)}s\nTháp: {cfg.activeWatchtowers} | Chó: {cfg.roamingDogCount}";
-                if (slot.buttonLabelText != null) slot.buttonLabelText.text = unlocked ? "CHƠI" : "KHÓA";
+                if (slot.buttonLabelText != null) slot.buttonLabelText.text = !unlocked ? "KHÓA" : (isNext ? "CHƠI NGAY" : "CHƠI LẠI");
                 if (slot.playButton != null) slot.playButton.interactable = unlocked;
-                if (slot.cardBackground != null) slot.cardBackground.color = unlocked ? unlockedCardColor : lockedCardColor;
+
+                Transform cardRoot = slot.cardBackground != null
+                    ? slot.cardBackground.transform
+                    : (slot.playButton != null ? slot.playButton.transform.parent : null);
+                if (cardRoot != null)
+                {
+                    Transform clearedBadge = cardRoot.Find("ClearedStarBadge");
+                    if (clearedBadge != null) clearedBadge.gameObject.SetActive(cleared);
+
+                    Transform diffBadge = cardRoot.Find("DifficultyBadge");
+                    if (diffBadge != null)
+                    {
+                        string diffLbl = cfg.levelNumber <= 2 ? "DỄ" : (cfg.levelNumber <= 5 ? "VỪA" : (cfg.levelNumber <= 8 ? "KHÓ" : "CỰC KHÓ"));
+                        Color diffCol = cfg.levelNumber <= 2 ? new Color(0.18f, 0.62f, 0.30f, 0.95f)
+                                      : (cfg.levelNumber <= 5 ? new Color(0.76f, 0.56f, 0.10f, 0.95f)
+                                      : (cfg.levelNumber <= 8 ? new Color(0.84f, 0.38f, 0.12f, 0.95f)
+                                      : new Color(0.76f, 0.16f, 0.18f, 0.95f)));
+                        if (!unlocked) diffCol = new Color(diffCol.r * 0.45f, diffCol.g * 0.45f, diffCol.b * 0.45f, 0.72f);
+                        Image dImg = diffBadge.GetComponent<Image>();
+                        if (dImg != null) dImg.color = diffCol;
+                        TMP_Text dTxt = diffBadge.GetComponentInChildren<TMP_Text>(true);
+                        if (dTxt != null) dTxt.text = diffLbl;
+                    }
+                }
+
+                if (slot.cardBackground != null)
+                {
+                    if (!unlocked) slot.cardBackground.color = lockedCardColor;
+                    else if (isNext) slot.cardBackground.color = new Color(1f, 0.96f, 0.82f, 1f);
+                    else slot.cardBackground.color = unlockedCardColor;
+                }
             }
 
             if (unlockAllButton != null)
@@ -757,13 +873,15 @@ namespace MangoHeist.UI
         private static IEnumerator PunchScaleRoutine(RectTransform rt, float peakScale, float dur)
         {
             if (rt == null) yield break;
+            Vector3 restScale = rt.localScale;
+            if (restScale.sqrMagnitude < 0.01f) restScale = Vector3.one;
             float half = dur * 0.42f;
             float elapsed = 0f;
             while (elapsed < half)
             {
                 elapsed += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(elapsed / half);
-                rt.localScale = Vector3.one * Mathf.Lerp(1f, peakScale, 1f - (1f - u) * (1f - u));
+                rt.localScale = restScale * Mathf.Lerp(1f, peakScale, 1f - (1f - u) * (1f - u));
                 yield return null;
             }
             elapsed = 0f;
@@ -772,10 +890,10 @@ namespace MangoHeist.UI
             {
                 elapsed += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(elapsed / rest);
-                rt.localScale = Vector3.one * Mathf.Lerp(peakScale, 1f, u * u * (3f - 2f * u));
+                rt.localScale = restScale * Mathf.Lerp(peakScale, 1f, u * u * (3f - 2f * u));
                 yield return null;
             }
-            rt.localScale = Vector3.one;
+            rt.localScale = restScale;
         }
 
         private void SpawnFloatingDelta(RectTransform anchorParent, string label, Color color, Vector2 startOffset)

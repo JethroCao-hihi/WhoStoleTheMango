@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using MangoThiefAI;
+using MangoHeist.UI.Mobile;
 
 namespace ThiefPlayer
 {
@@ -109,6 +110,7 @@ namespace ThiefPlayer
         private bool wasGrounded = true;
         private float nextStepAudioTime;
         private float nextClimbAudioTime;
+        private int lastMobileStruggleSign;
 
         private void Awake()
         {
@@ -209,16 +211,41 @@ namespace ThiefPlayer
             if (IsClimbing || IsPerchedInTree) ForceExitClimb();
             crouchToggleActive = false;
             IsCrouching = false;
+            MobileVirtualInput.SetToggleState(MobileActionId.Crouch, false);
+            MobileVirtualInput.SetToggleState(MobileActionId.Sprint, false);
             ApplyColliderHeight(standingHeight);
         }
 
         private void HandleStruggleInput()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return;
+            bool leftPressed = keyboard != null && (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame);
+            bool rightPressed = keyboard != null && (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame);
 
-            bool leftPressed = keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame;
-            bool rightPressed = keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame;
+            if (UIControlModeSettings.IsMobileMode)
+            {
+                // Allow mobile players to wiggle joystick left/right OR tap Harvest/Jump to struggle free!
+                float joyX = MobileVirtualInput.MoveInput.x;
+                if (joyX <= -0.55f && lastMobileStruggleSign != -1)
+                {
+                    lastMobileStruggleSign = -1;
+                    leftPressed = true;
+                }
+                else if (joyX >= 0.55f && lastMobileStruggleSign != 1)
+                {
+                    lastMobileStruggleSign = 1;
+                    rightPressed = true;
+                }
+                else if (Mathf.Abs(joyX) < 0.25f)
+                {
+                    lastMobileStruggleSign = 0;
+                }
+
+                if (MobileVirtualInput.ConsumePress(MobileActionId.ThiefHarvest))
+                    leftPressed = true;
+                if (MobileVirtualInput.ConsumePress(MobileActionId.Jump))
+                    rightPressed = true;
+            }
 
             if (leftPressed)
             {
@@ -239,7 +266,9 @@ namespace ThiefPlayer
                 crouchToggleActive = !crouchToggleActive;
 
             bool holdCrouch = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
-            bool wantsCrouch = crouchToggleActive || holdCrouch;
+            bool mobileCrouch = UIControlModeSettings.IsMobileMode &&
+                                MobileVirtualInput.IsToggled(MobileActionId.Crouch);
+            bool wantsCrouch = crouchToggleActive || holdCrouch || mobileCrouch;
 
             if (!wantsCrouch && IsCrouching && !CanStandUp())
                 wantsCrouch = true;
@@ -290,14 +319,37 @@ namespace ThiefPlayer
             bool wantsRun = false;
             bool jump = false;
 
+            bool pcWantsRun = false;
             if (keyboard != null)
             {
                 input.x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f)
                     - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1f : 0f);
                 input.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1f : 0f)
                     - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1f : 0f);
-                wantsRun = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                pcWantsRun = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                wantsRun = pcWantsRun;
                 jump = keyboard.spaceKey.wasPressedThisFrame;
+            }
+
+            if (UIControlModeSettings.IsMobileMode)
+            {
+                input += MobileVirtualInput.MoveInput;
+                // Only engage joystick push-to-sprint when NOT crouched!
+                if (!MobileVirtualInput.IsToggled(MobileActionId.Crouch))
+                {
+                    wantsRun = wantsRun || MobileVirtualInput.IsAutoSprinting;
+                }
+                if (MobileVirtualInput.ConsumePress(MobileActionId.Jump))
+                {
+                    jump = true;
+                    // Tapping Jump while crouched smoothly stands up so the player can jump cleanly
+                    if (MobileVirtualInput.IsToggled(MobileActionId.Crouch) && CanStandUp())
+                    {
+                        MobileVirtualInput.SetToggleState(MobileActionId.Crouch, false);
+                        crouchToggleActive = false;
+                        IsCrouching = false;
+                    }
+                }
             }
 
             float deltaTime = Time.deltaTime;
@@ -311,11 +363,12 @@ namespace ThiefPlayer
             Vector3 moveDirection = forward * input.y + right * input.x;
             bool hasMoveInput = moveDirection.sqrMagnitude > 0.001f;
 
-            // If player holds Shift while crouching and can stand, auto-stand to sprint
-            if (wantsRun && hasMoveInput && IsCrouching && CanStandUp())
+            // Only PC explicit Shift auto-stands out of crouch; Mobile crouch stays locked while sneaking!
+            if (pcWantsRun && hasMoveInput && IsCrouching && CanStandUp())
             {
                 crouchToggleActive = false;
                 IsCrouching = false;
+                MobileVirtualInput.SetToggleState(MobileActionId.Crouch, false);
             }
 
             bool canRun = !IsCrouching && !IsExhausted && CurrentStamina > 0.1f;
@@ -423,7 +476,8 @@ namespace ThiefPlayer
         private void HandleInteraction()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return;
+            bool mobileMode = UIControlModeSettings.IsMobileMode;
+            if (keyboard == null && !mobileMode) return;
 
             // Auto-delivery near cart
             if (cartTarget != null && inventory != null && inventory.MangoCount > 0)
@@ -438,29 +492,41 @@ namespace ThiefPlayer
                 }
             }
 
-            // Press E to harvest from nearest mango tree
-            if (keyboard.eKey.wasPressedThisFrame)
+            // Press E (PC) or Harvest button (Mobile) to harvest from nearest mango tree
+            bool harvestPressed = (keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
+                                  (mobileMode && MobileVirtualInput.ConsumePress(MobileActionId.ThiefHarvest));
+            if (harvestPressed)
             {
                 TryHarvestNearestTree();
             }
 
-            // Press F to hide in nearest bush
-            if (keyboard.fKey.wasPressedThisFrame)
+            // Press F (PC) or Bush Hide button (Mobile) to hide in nearest bush
+            bool bushPressed = (keyboard != null && keyboard.fKey.wasPressedThisFrame) ||
+                               (mobileMode && MobileVirtualInput.ConsumePress(MobileActionId.ThiefBushHide));
+            if (bushPressed)
             {
                 ThiefHideSpot spot = FindNearestHideSpot(out _);
                 if (spot != null)
                 {
                     EnterBushHide(spot);
+                    return;
                 }
             }
 
-            // Press V to climb nearest tree
-            if (keyboard.vKey.wasPressedThisFrame)
+            // Press V (PC) or Climb/Interact button (Mobile) to climb nearest tree (or hide in bush if right beside one!)
+            bool climbPressed = (keyboard != null && keyboard.vKey.wasPressedThisFrame) ||
+                                (mobileMode && MobileVirtualInput.ConsumePress(MobileActionId.ThiefInteract));
+            if (climbPressed)
             {
                 ClimbableTree tree = FindNearestClimbableTree(out _);
                 if (tree != null)
                 {
                     BeginClimbUp(tree);
+                }
+                else if (mobileMode)
+                {
+                    ThiefHideSpot spot = FindNearestHideSpot(out _);
+                    if (spot != null) EnterBushHide(spot);
                 }
             }
         }
@@ -490,7 +556,12 @@ namespace ThiefPlayer
                 animationDriver.Tick(0f, false, ThiefStateId.Idle, crouching: true, sitting: false);
 
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.fKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+            bool exitPressed = (keyboard != null && (keyboard.fKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)) ||
+                               (UIControlModeSettings.IsMobileMode &&
+                                (MobileVirtualInput.ConsumePress(MobileActionId.ThiefBushHide) ||
+                                 MobileVirtualInput.ConsumePress(MobileActionId.Jump) ||
+                                 MobileVirtualInput.ConsumePress(MobileActionId.ThiefInteract)));
+            if (exitPressed)
             {
                 ExitBushHide();
             }
@@ -505,6 +576,7 @@ namespace ThiefPlayer
             {
                 IsCrouching = false;
                 crouchToggleActive = false;
+                MobileVirtualInput.SetToggleState(MobileActionId.Crouch, false);
             }
         }
 
@@ -550,10 +622,15 @@ namespace ThiefPlayer
                 if (animationDriver != null)
                     animationDriver.Tick(0f, false, ThiefStateId.TreeHide, sitting: true);
 
-                if (keyboard != null && keyboard.eKey.wasPressedThisFrame)
+                bool mobile = UIControlModeSettings.IsMobileMode;
+                if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
+                    (mobile && MobileVirtualInput.ConsumePress(MobileActionId.ThiefHarvest)))
+                {
                     TryHarvestNearestTree();
+                }
 
-                if (keyboard != null && (keyboard.vKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+                if ((keyboard != null && (keyboard.vKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)) ||
+                    (mobile && (MobileVirtualInput.ConsumePress(MobileActionId.ThiefInteract) || MobileVirtualInput.ConsumePress(MobileActionId.Jump))))
                 {
                     IsPerchedInTree = false;
                     IsClimbing = true;

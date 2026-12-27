@@ -1,4 +1,5 @@
 using System;
+using MangoHeist.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -35,7 +36,10 @@ public sealed class OwnerAbilityUI : MonoBehaviour
 
     [Header("Visual Feedback")]
     [SerializeField] private Color readyIconTint = Color.white;
-    [SerializeField] private Color unavailableIconTint = new(0.65f, 0.65f, 0.65f, 1f);
+    [SerializeField] private Color unavailableIconTint = new(0.55f, 0.55f, 0.58f, 1f);
+    [SerializeField] private Color readyTextColor = new(0.29f, 0.87f, 0.50f, 1f);
+    [SerializeField] private Color activeTextColor = new(1f, 0.82f, 0.40f, 1f);
+    [SerializeField] private Color cooldownTextColor = new(0.99f, 0.65f, 0.65f, 1f);
     [SerializeField] private string readyLabel = "Sẵn sàng";
     [SerializeField] private string dogActiveLabel = "Đang thả";
 
@@ -156,15 +160,22 @@ public sealed class OwnerAbilityUI : MonoBehaviour
 
         if (!slot.initialized || slot.lastReadyState != isReady)
         {
+            bool justBecameReady = slot.initialized && !slot.lastReadyState && isReady;
             slot.lastReadyState = isReady;
             if (slot.iconImage != null)
                 slot.iconImage.color = isReady ? readyIconTint : unavailableIconTint;
+
+            if (justBecameReady && slot.iconImage != null && slot.iconImage.transform.parent != null)
+                UIHudPulseFeedback.GetOrAdd(slot.iconImage.transform.parent.gameObject)?.PlayReadyPop(readyTextColor);
         }
 
         if (slot.cooldownText != null && (!slot.initialized || slot.lastStatusText != statusText))
         {
             slot.lastStatusText = statusText;
             slot.cooldownText.text = statusText ?? string.Empty;
+            slot.cooldownText.color = isReady
+                ? readyTextColor
+                : (string.Equals(statusText, dogActiveLabel, StringComparison.Ordinal) ? activeTextColor : cooldownTextColor);
         }
 
         slot.initialized = true;

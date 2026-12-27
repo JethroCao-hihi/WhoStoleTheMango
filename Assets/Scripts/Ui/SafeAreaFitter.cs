@@ -25,7 +25,15 @@ namespace MangoHeist.UI
         {
             if (rectTransform == null)
                 rectTransform = GetComponent<RectTransform>();
+            lastScreenSize = new Vector2Int(-1, -1);
             ApplySafeAreaIfChanged();
+        }
+
+        private void Update()
+        {
+            // Fast 2-field check so Unity Device Simulator rotations & Safe Area toggle update on the exact frame!
+            if (Screen.width != lastScreenSize.x || Screen.height != lastScreenSize.y || Screen.safeArea != lastSafeArea)
+                ApplySafeAreaIfChanged();
         }
 
         private void OnRectTransformDimensionsChange()

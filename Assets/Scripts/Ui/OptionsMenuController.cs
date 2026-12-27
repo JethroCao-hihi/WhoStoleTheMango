@@ -1,3 +1,4 @@
+using MangoHeist.UI.Mobile;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -211,6 +212,7 @@ namespace MangoHeist.UI
 
             OnFullscreenChanged(true);
             if (fullscreenToggle != null) fullscreenToggle.SetIsOnWithoutNotify(true);
+            UIControlModeSettings.ResetToPlatformDefault();
             UIAudioPlayer.PlayGlobal(UISoundType.Confirm);
         }
 

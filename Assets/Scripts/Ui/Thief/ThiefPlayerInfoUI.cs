@@ -1,3 +1,4 @@
+using MangoHeist.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,13 @@ public sealed class ThiefPlayerInfoUI : MonoBehaviour
     private bool lastDowned;
     private bool lastCaptured;
     private float lastNormalizedStamina = -1f;
+    private UITensionVignette tensionVignette;
+
+    private void OnDisable()
+    {
+        if (tensionVignette != null)
+            tensionVignette.ClearImmediate();
+    }
 
     private void Awake()
     {
@@ -97,6 +105,8 @@ public sealed class ThiefPlayerInfoUI : MonoBehaviour
             else
                 heart.color = i < safeCurrent ? fullHeartColor : emptyHeartColor;
         }
+
+        UpdateTensionVignette();
     }
 
     public void UpdateStamina(float currentStamina, float maxStamina)
@@ -110,6 +120,7 @@ public sealed class ThiefPlayerInfoUI : MonoBehaviour
 
         lastNormalizedStamina = normalized;
         staminaSlider.value = normalized;
+        UpdateTensionVignette();
     }
 
     public void ResetDisplay()
@@ -120,5 +131,19 @@ public sealed class ThiefPlayerInfoUI : MonoBehaviour
         lastNormalizedStamina = -1f;
         UpdateHealth(0, 0, false, false);
         UpdateStamina(0f, 1f);
+        if (tensionVignette != null)
+            tensionVignette.ClearImmediate();
+    }
+
+    private void UpdateTensionVignette()
+    {
+        if (!isActiveAndEnabled) return;
+        if (tensionVignette == null)
+            tensionVignette = UITensionVignette.GetOrAdd(GetComponentInParent<Canvas>());
+        if (tensionVignette == null) return;
+
+        float hpNorm = lastMaxHearts > 0 ? Mathf.Clamp01((float)lastCurrentHearts / lastMaxHearts) : 1f;
+        float stNorm = lastNormalizedStamina >= 0f ? lastNormalizedStamina : 1f;
+        tensionVignette.SetVitalState(stNorm, stNorm <= 0.04f, hpNorm, lastDowned || lastCaptured);
     }
 }

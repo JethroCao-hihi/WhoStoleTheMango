@@ -1,3 +1,4 @@
+using MangoHeist.UI.Mobile;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -94,7 +95,7 @@ public class CameraFollow : MonoBehaviour
         if (wasPaused)
         {
             wasPaused = false;
-            if (lockCursorInGameplay) LockCursor();
+            if (lockCursorInGameplay && !UIControlModeSettings.IsMobileMode) LockCursor();
         }
 
         HandleCursorInput();
@@ -159,6 +160,14 @@ public class CameraFollow : MonoBehaviour
 
     private void HandleCursorInput()
     {
+        // In Mobile Mode, keep cursor unlocked so touch pads / Simulator / PC mouse can drag Joystick & buttons cleanly!
+        if (UIControlModeSettings.IsMobileMode)
+        {
+            if (Cursor.lockState == CursorLockMode.Locked || !Cursor.visible)
+                UnlockCursor();
+            return;
+        }
+
         Keyboard kb = Keyboard.current;
         Mouse mouse = Mouse.current;
 
@@ -174,9 +183,9 @@ public class CameraFollow : MonoBehaviour
         if (lockCursorInGameplay && Cursor.lockState != CursorLockMode.Locked
             && mouse != null && mouse.leftButton.wasPressedThisFrame)
         {
-            // Ignore clicks on the top-right "Màn chơi [ESC]" button area
+            // Ignore clicks on the top-right Pause button area
             Vector2 pos = mouse.position.ReadValue();
-            bool overTopRightButton = pos.x >= Screen.width - 160f && pos.y >= Screen.height - 60f;
+            bool overTopRightButton = pos.x >= Screen.width - 160f && pos.y >= Screen.height - 120f;
             if (!overTopRightButton)
             {
                 LockCursor();
@@ -186,6 +195,17 @@ public class CameraFollow : MonoBehaviour
 
     private void HandleOrbitInput()
     {
+        if (UIControlModeSettings.IsMobileMode)
+        {
+            Vector2 touchDelta = MobileVirtualInput.ConsumeLookDelta();
+            if (touchDelta.sqrMagnitude > 0.0001f)
+            {
+                yaw = Mathf.Repeat(yaw + touchDelta.x * 0.42f, 360f);
+                pitch = Mathf.Clamp(pitch - touchDelta.y * 0.34f, minPitch, maxPitch);
+            }
+            return;
+        }
+
         Mouse mouse = Mouse.current;
         if (mouse == null) return;
 

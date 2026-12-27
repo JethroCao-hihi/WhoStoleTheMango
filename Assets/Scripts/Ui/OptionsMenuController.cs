@@ -75,6 +75,7 @@ namespace MangoHeist.UI
             ApplyBusVolume(MixerParamMusic, music, isMaster: false);
             ApplyBusVolume(MixerParamSfx, sfx, isMaster: false);
             ApplyBusVolume(MixerParamUi, ui, isMaster: false);
+            SyncGlobalGameAudio(master, music, sfx);
         }
 
         private void LoadSettings()
@@ -88,6 +89,7 @@ namespace MangoHeist.UI
             ApplyBusVolume(MixerParamMusic, music, isMaster: false);
             ApplyBusVolume(MixerParamSfx, sfx, isMaster: false);
             ApplyBusVolume(MixerParamUi, ui, isMaster: false);
+            SyncGlobalGameAudio(master, music, sfx);
 
             SyncSlider(volumeSlider, volumeValueText, master);
             SyncSlider(musicSlider, musicValueText, music);
@@ -134,6 +136,8 @@ namespace MangoHeist.UI
         {
             val = Mathf.Clamp01(val);
             ApplyBusVolume(MixerParamMaster, val, isMaster: true);
+            if (GameAudioManager.Instance != null)
+                GameAudioManager.Instance.MasterVolume = val;
             PlayerPrefs.SetFloat(PrefMasterVolume, val);
             PlayerPrefs.Save();
             UpdatePercentText(volumeValueText, val);
@@ -143,6 +147,8 @@ namespace MangoHeist.UI
         {
             val = Mathf.Clamp01(val);
             ApplyBusVolume(MixerParamMusic, val, isMaster: false);
+            if (GameAudioManager.Instance != null)
+                GameAudioManager.Instance.MusicVolume = val;
             PlayerPrefs.SetFloat(PrefMusicVolume, val);
             PlayerPrefs.Save();
             UpdatePercentText(musicValueText, val);
@@ -152,6 +158,11 @@ namespace MangoHeist.UI
         {
             val = Mathf.Clamp01(val);
             ApplyBusVolume(MixerParamSfx, val, isMaster: false);
+            if (GameAudioManager.Instance != null)
+            {
+                GameAudioManager.Instance.SfxVolume = val;
+                GameAudioManager.Instance.AmbienceVolume = val;
+            }
             PlayerPrefs.SetFloat(PrefSfxVolume, val);
             PlayerPrefs.Save();
             UpdatePercentText(sfxValueText, val);
@@ -223,6 +234,16 @@ namespace MangoHeist.UI
                 // Fallback & global mute guarantee when mixer is absent or slider hits 0.
                 AudioListener.volume = mainMixer != null ? (clamped <= 0.0001f ? 0f : 1f) : shaped;
             }
+        }
+
+        private static void SyncGlobalGameAudio(float master, float music, float sfx)
+        {
+            GameAudioManager mgr = GameAudioManager.Instance;
+            if (mgr == null) return;
+            mgr.MasterVolume = Mathf.Clamp01(master);
+            mgr.MusicVolume = Mathf.Clamp01(music);
+            mgr.SfxVolume = Mathf.Clamp01(sfx);
+            mgr.AmbienceVolume = Mathf.Clamp01(sfx);
         }
 
         private static void SyncSlider(Slider slider, TMP_Text label, float value)

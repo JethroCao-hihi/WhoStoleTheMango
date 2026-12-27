@@ -43,6 +43,7 @@ public class NetworkPlayerController : NetworkBehaviour
     [SerializeField, Min(0.1f)] private float captureInteractRadius = 2.5f;
     [SerializeField, Min(5f)] private float captureDeathDuration = 45f;
     [SerializeField] private Transform carryPoint;
+    [SerializeField] private GameObject ropeVisualPrefab;
 
     [Header("Climbing")]
     [SerializeField] private float climbSpeed = 3f;
@@ -148,6 +149,7 @@ public class NetworkPlayerController : NetworkBehaviour
     private Vector3 standingVisualLocalPosition;
     private Quaternion standingVisualLocalRotation;
     private bool hasStandingVisualValues;
+    private GameObject activeRopeVisual;
     private ThiefCardUpgrade thiefCardUpgrade;
     private bool hasWarnedMissingCardUpgrade;
 
@@ -257,6 +259,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        ClearCapturedRopeVisual();
         AnyPlayerHudStateChanged?.Invoke(this);
         base.Despawned(runner, hasState);
     }
@@ -1878,9 +1881,12 @@ public class NetworkPlayerController : NetworkBehaviour
             downedVisual.gameObject.SetActive(shouldShowVisual);
 
         if (!shouldShowVisual)
+        {
+            ClearCapturedRopeVisual();
             return;
+        }
 
-        if (IsDowned)
+        if (IsDowned && !IsCaptured)
         {
             downedVisual.localPosition = downedVisualLocalPosition;
             downedVisual.localRotation = Quaternion.Euler(downedVisualLocalEulerAngles);
@@ -1889,6 +1895,26 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             downedVisual.localPosition = standingVisualLocalPosition;
             downedVisual.localRotation = standingVisualLocalRotation;
+        }
+
+        if (IsCaptured && !IsDead)
+            EnsureCapturedRopeVisual();
+        else
+            ClearCapturedRopeVisual();
+    }
+
+    private void EnsureCapturedRopeVisual()
+    {
+        if (activeRopeVisual != null) return;
+        activeRopeVisual = RopeTieVisual.SpawnAndBind(ropeVisualPrefab, transform);
+    }
+
+    private void ClearCapturedRopeVisual()
+    {
+        if (activeRopeVisual != null)
+        {
+            Destroy(activeRopeVisual);
+            activeRopeVisual = null;
         }
     }
 

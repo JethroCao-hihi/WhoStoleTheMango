@@ -130,6 +130,7 @@ public class GardenPlayer : NetworkBehaviour
             return;
 
         // Giữ sự kiện phản hồi khi nhân vật bị đánh.
+        GameAudioManager.Play3D(GameSoundId.ThiefHurt, transform.position);
         onDamaged.Invoke();
 
         Debug.Log(

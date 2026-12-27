@@ -99,7 +99,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6366215662787403707}
-  - component: {fileID: 4053335874481793656}
   - component: {fileID: 3280534344827864649}
   - component: {fileID: 3614609854693066452}
   - component: {fileID: 2117448874821885987}
@@ -107,10 +106,7 @@ GameObject:
   - component: {fileID: 5071777113577127102}
   - component: {fileID: 3322674628984600678}
   - component: {fileID: 6266551414294288547}
-  - component: {fileID: 971328288734222191}
-  - component: {fileID: 5065234920791515832}
   - component: {fileID: 450541702001699586}
-  - component: {fileID: 5710805096029388715}
   - component: {fileID: 3820177528890683668}
   - component: {fileID: 6878755508175255616}
   - component: {fileID: 6014108725587752029}
@@ -141,29 +137,6 @@ Transform:
   - {fileID: 5057475026761032819}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!136 &4053335874481793656
-CapsuleCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418496789330902522}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 2
-  m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &3280534344827864649
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -294,6 +267,7 @@ MonoBehaviour:
   captureInteractRadius: 2.5
   captureDeathDuration: 45
   carryPoint: {fileID: 0}
+  ropeVisualPrefab: {fileID: 7705353730775663159, guid: cb82f5a8a082c624f832611aeb2b86fb, type: 3}
   climbSpeed: 3
   climbInteractRadius: 2
   climbArrivalThreshold: 0.05
@@ -414,46 +388,6 @@ MonoBehaviour:
   captureClip: {fileID: 0}
   _NoiseSequence: 0
   _LastNoiseTypeCode: 0
---- !u!54 &971328288734222191
-Rigidbody:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418496789330902522}
-  serializedVersion: 5
-  m_Mass: 1
-  m_LinearDamping: 0
-  m_AngularDamping: 0.05
-  m_CenterOfMass: {x: 0, y: 0, z: 0}
-  m_InertiaTensor: {x: 1, y: 1, z: 1}
-  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ImplicitCom: 1
-  m_ImplicitTensor: 1
-  m_UseGravity: 0
-  m_IsKinematic: 1
-  m_Interpolate: 0
-  m_Constraints: 0
-  m_CollisionDetection: 0
---- !u!114 &5065234920791515832
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418496789330902522}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 742cc003c381d5647904a43f4def1471, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ThiefCoverZone
-  showDebugLogs: 1
 --- !u!114 &450541702001699586
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -469,49 +403,6 @@ MonoBehaviour:
   startingRole: 0
   thiefVisualRoot: {fileID: 775566575443939741}
   ownerVisualRoot: {fileID: 7012697391223360301}
---- !u!114 &5710805096029388715
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418496789330902522}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 809a1594827a67f47810a121b52d128c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GardenPlayer
-  maxHealth: 100
-  knockoutOnZeroHealth: 1
-  knockoutDuration: 12
-  struggleBoostPerPress: 0.75
-  recoveryHealthPercent: 0.6
-  wakeUpOwnerStunDuration: 3
-  wakeUpStunRadius: 5
-  onDamaged:
-    m_PersistentCalls:
-      m_Calls: []
-  onDied:
-    m_PersistentCalls:
-      m_Calls: []
-  onRooted:
-    m_PersistentCalls:
-      m_Calls: []
-  onStunned:
-    m_PersistentCalls:
-      m_Calls: []
-  onKnockedOut:
-    m_PersistentCalls:
-      m_Calls: []
-  onPickedUp:
-    m_PersistentCalls:
-      m_Calls: []
-  onTiedToTree:
-    m_PersistentCalls:
-      m_Calls: []
-  onRecovered:
-    m_PersistentCalls:
-      m_Calls: []
 --- !u!114 &3820177528890683668
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -533,6 +424,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   placementDistance: 1.5
+  maxActiveTraps: 3
   trapCooldown: 5
   dogCooldown: 15
   slipperCooldown: 1

@@ -25,6 +25,11 @@ public class SlipperProjectile : NetworkBehaviour
         GetComponent<BoxCollider>().isTrigger = false;
     }
 
+    public override void Spawned()
+    {
+        GameAudioManager.Play3D(GameSoundId.OwnerSlipperThrow, transform.position);
+    }
+
     public void Initialize(GardenPlayer source, Vector3 velocity)
     {
         owner = source;
@@ -37,6 +42,8 @@ public class SlipperProjectile : NetworkBehaviour
         body.linearVelocity = velocity;
         body.angularVelocity = transform.right * 12f;
         despawnAt = Time.time + lifetime;
+        if (Object == null || !Object.IsValid)
+            GameAudioManager.Play3D(GameSoundId.OwnerSlipperThrow, transform.position);
     }
 
     public void Initialize(NetworkObject source, Vector3 velocity)
@@ -65,7 +72,15 @@ public class SlipperProjectile : NetworkBehaviour
         GardenPlayer target = collision.collider.GetComponentInParent<GardenPlayer>();
         if (target != null && target == owner) return;
         consumed = true;
-        if (target != null && target.CanBeTargetedBy(owner)) target.TakeOwnerDamage(damage, owner);
+        if (target != null && target.CanBeTargetedBy(owner))
+        {
+            GameAudioManager.Play3D(GameSoundId.OwnerSlipperHit, transform.position);
+            target.TakeOwnerDamage(damage, owner);
+        }
+        else
+        {
+            GameAudioManager.Play3D(GameSoundId.OwnerSlipperMiss, transform.position);
+        }
         if (Object != null && Object.IsValid) Runner.Despawn(Object);
         else Destroy(gameObject);
     }

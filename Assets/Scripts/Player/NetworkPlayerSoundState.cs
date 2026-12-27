@@ -111,16 +111,16 @@ public class NetworkPlayerSoundState : NetworkBehaviour
     {
         switch (type)
         {
-            case PlayerNoiseType.WalkStep: return walkClip;
-            case PlayerNoiseType.RunStep: return runClip;
-            case PlayerNoiseType.CrouchStep: return crouchClip;
-            case PlayerNoiseType.Harvest: return harvestClip;
-            case PlayerNoiseType.Splash: return splashClip;
-            case PlayerNoiseType.Jump:
-            case PlayerNoiseType.Landing: return jumpClip;
-            case PlayerNoiseType.Climb: return climbClip;
-            case PlayerNoiseType.MangoDrop: return dropClip;
-            case PlayerNoiseType.Capture: return captureClip;
+            case PlayerNoiseType.WalkStep: return walkClip != null ? walkClip : GameAudioManager.GetClip(GameSoundId.ThiefStepWalk);
+            case PlayerNoiseType.RunStep: return runClip != null ? runClip : GameAudioManager.GetClip(GameSoundId.ThiefStepRun);
+            case PlayerNoiseType.CrouchStep: return crouchClip != null ? crouchClip : GameAudioManager.GetClip(GameSoundId.ThiefStepCrouch);
+            case PlayerNoiseType.Harvest: return harvestClip != null ? harvestClip : GameAudioManager.GetClip(GameSoundId.ThiefHarvest);
+            case PlayerNoiseType.Splash: return splashClip != null ? splashClip : GameAudioManager.GetClip(GameSoundId.ThiefWaterSplash);
+            case PlayerNoiseType.Jump: return jumpClip != null ? jumpClip : GameAudioManager.GetClip(GameSoundId.ThiefJump);
+            case PlayerNoiseType.Landing: return jumpClip != null ? jumpClip : GameAudioManager.GetClip(GameSoundId.ThiefLand);
+            case PlayerNoiseType.Climb: return climbClip != null ? climbClip : GameAudioManager.GetClip(GameSoundId.ThiefClimb);
+            case PlayerNoiseType.MangoDrop: return dropClip != null ? dropClip : GameAudioManager.GetClip(GameSoundId.ThiefMangoDrop);
+            case PlayerNoiseType.Capture: return captureClip != null ? captureClip : GameAudioManager.GetClip(GameSoundId.ThiefCaptured);
             default: return null;
         }
     }

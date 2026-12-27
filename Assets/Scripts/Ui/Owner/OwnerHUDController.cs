@@ -176,6 +176,9 @@ public sealed class OwnerHUDController : MonoBehaviour
 
         NetworkMatchState.TeamMangoGoalReached -= HandleTeamMangoGoalReached;
         NetworkMatchState.TeamMangoGoalReached += HandleTeamMangoGoalReached;
+
+        NetworkMatchState.TrapAlarmTriggered -= HandleTrapAlarmTriggered;
+        NetworkMatchState.TrapAlarmTriggered += HandleTrapAlarmTriggered;
     }
 
     private void UnsubscribeEvents()
@@ -189,6 +192,7 @@ public sealed class OwnerHUDController : MonoBehaviour
         NetworkMatchState.ThiefCaptured -= HandleThiefCaptured;
         NetworkMatchState.ThiefRescued -= HandleThiefRescued;
         NetworkMatchState.TeamMangoGoalReached -= HandleTeamMangoGoalReached;
+        NetworkMatchState.TrapAlarmTriggered -= HandleTrapAlarmTriggered;
     }
 
     private bool TryBindLocalOwner(bool forceSearch)
@@ -458,5 +462,30 @@ public sealed class OwnerHUDController : MonoBehaviour
 
         mangoProgressDirty = true;
         notificationUI?.ShowTeamMangoGoalWarning(totalDeposited, goal);
+    }
+
+    private void HandleTrapAlarmTriggered(NetworkMatchState state, Vector3 alarmPosition)
+    {
+        if (state == null || !IsSameRunner(state.Runner))
+            return;
+
+        float dist = -1f;
+        string direction = null;
+        if (localPlayer != null && RoleHUDUtility.IsValidNetworkObject(localPlayer))
+        {
+            Vector3 delta = alarmPosition - localPlayer.transform.position;
+            delta.y = 0f;
+            dist = delta.magnitude;
+            if (dist > 0.5f)
+            {
+                float angle = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                if (angle < 0f) angle += 360f;
+                string[] dirs = { "Bắc", "Đông Bắc", "Đông", "Đông Nam", "Nam", "Tây Nam", "Tây", "Tây Bắc" };
+                int idx = Mathf.RoundToInt(angle / 45f) % 8;
+                direction = dirs[idx];
+            }
+        }
+
+        notificationUI?.ShowTrapAlarmWarning(dist, direction);
     }
 }

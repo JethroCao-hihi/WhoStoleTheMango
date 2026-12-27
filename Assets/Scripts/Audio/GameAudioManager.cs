@@ -1,236 +1,465 @@
-using System.Collections;
-using MangoHeist.UI;
+using System;
+using System.Collections.Generic;
+using Assets.Scripts.GameManager;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace MangoHeist.Audio
+/// <summary>
+/// Global audio manager auto-created before the first scene loads.
+/// Handles 2D/3D pooled SFX, Music crossfading, Ambience crossfading,
+/// volume preferences, scene-based music switching, and online match events.
+/// </summary>
+public sealed class GameAudioManager : MonoBehaviour
 {
-    /// <summary>
-    /// Persistent DontDestroyOnLoad audio manager auto-bootstrapped on startup.
-    /// - Applies saved PlayerPrefs dB volumes to MainAudioMixer immediately.
-    /// - Smoothly crossfades Menu vs Gameplay BGM on scene load (bus: Music).
-    /// - Plays pooled polyphonic Gameplay SFX with pitch/volume variation (bus: SFX).
-    /// </summary>
-    [DisallowMultipleComponent]
-    public sealed class GameAudioManager : MonoBehaviour
+    private const string PrefMasterVol = "DOAN3_Audio_Master";
+    private const string PrefMusicVol = "DOAN3_Audio_Music";
+    private const string PrefSfxVol = "DOAN3_Audio_Sfx";
+    private const string PrefAmbienceVol = "DOAN3_Audio_Ambience";
+    private const int SfxPoolSize = 18;
+
+    private static GameAudioManager instance;
+    public static GameAudioManager Instance
     {
-        private const string LibraryResourcePath = "Audio/GameAudioLibrary";
-        private const string PrefMasterVolume = "Mango_MasterVolume";
-        private const string PrefMusicVolume = "Mango_MusicVolume";
-        private const string PrefSfxVolume = "Mango_SfxVolume";
-        private const string PrefUiVolume = "Mango_UiVolume";
-
-        public static GameAudioManager Instance { get; private set; }
-
-        [SerializeField] private GameAudioLibrary library;
-        [SerializeField, Range(3, 10)] private int sfxPoolSize = 6;
-
-        private AudioSource musicA;
-        private AudioSource musicB;
-        private bool usingMusicA = true;
-        private AudioClip currentMusicClip;
-        private Coroutine crossfadeRoutine;
-
-        private AudioSource[] sfxPool;
-        private int nextSfxIndex;
-        private float lastAlarmTime = -10f;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        get
         {
-            Instance = null;
+            if (instance == null)
+                EnsureInstance();
+            return instance;
         }
+    }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void AutoBootstrap()
+    private GameAudioLibrary library;
+    private AudioSource[] sfxPool;
+    private int sfxPoolIndex;
+
+    private AudioSource musicA;
+    private AudioSource musicB;
+    private bool musicUsingA = true;
+    private GameSoundId currentMusicId = GameSoundId.None;
+    private float musicFadeDuration;
+    private float musicFadeElapsed;
+    private float musicTargetVolume;
+
+    private AudioSource ambA;
+    private AudioSource ambB;
+    private bool ambUsingA = true;
+    private GameSoundId currentAmbienceId = GameSoundId.None;
+    private float ambFadeDuration;
+    private float ambFadeElapsed;
+    private float ambTargetVolume;
+
+    private readonly Dictionary<GameSoundId, float> lastPlayedTime = new Dictionary<GameSoundId, float>();
+
+    private float masterVolume = 1f;
+    private float musicVolume = 0.8f;
+    private float sfxVolume = 1f;
+    private float ambienceVolume = 0.8f;
+
+    public float MasterVolume
+    {
+        get => masterVolume;
+        set
         {
-            if (Instance != null) return;
-            GameAudioLibrary lib = Resources.Load<GameAudioLibrary>(LibraryResourcePath);
-            if (lib == null) return;
-
-            GameObject go = new GameObject("[GameAudioManager]");
-            GameAudioManager mgr = go.AddComponent<GameAudioManager>();
-            mgr.Initialize(lib);
+            masterVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefMasterVol, masterVolume);
+            RefreshLoopVolumes();
         }
+    }
 
-        private void Awake()
+    public float MusicVolume
+    {
+        get => musicVolume;
+        set
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            Instance = this;
-            DontDestroyOnLoad(gameObject);
-
-            if (library != null)
-                Initialize(library);
+            musicVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefMusicVol, musicVolume);
+            RefreshLoopVolumes();
         }
+    }
 
-        private void OnEnable()
+    public float SfxVolume
+    {
+        get => sfxVolume;
+        set
         {
-            SceneManager.sceneLoaded -= HandleSceneLoaded;
-            SceneManager.sceneLoaded += HandleSceneLoaded;
+            sfxVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefSfxVol, sfxVolume);
         }
+    }
 
-        private void OnDisable()
+    public float AmbienceVolume
+    {
+        get => ambienceVolume;
+        set
         {
-            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            ambienceVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(PrefAmbienceVol, ambienceVolume);
+            RefreshLoopVolumes();
         }
+    }
 
-        private void OnDestroy()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Bootstrap()
+    {
+        EnsureInstance();
+    }
+
+    private static void EnsureInstance()
+    {
+        if (instance != null) return;
+        GameObject go = new GameObject("GameAudioManager");
+        DontDestroyOnLoad(go);
+        instance = go.AddComponent<GameAudioManager>();
+        go.AddComponent<UIButtonAudioAutoBinder>();
+    }
+
+    private void Awake()
+    {
+        if (instance != null && instance != this)
         {
-            if (Instance == this)
-                Instance = null;
+            Destroy(gameObject);
+            return;
         }
+        instance = this;
+        DontDestroyOnLoad(gameObject);
 
-        public void Initialize(GameAudioLibrary audioLibrary)
+        masterVolume = PlayerPrefs.GetFloat(PrefMasterVol, 1f);
+        musicVolume = PlayerPrefs.GetFloat(PrefMusicVol, 0.8f);
+        sfxVolume = PlayerPrefs.GetFloat(PrefSfxVol, 1f);
+        ambienceVolume = PlayerPrefs.GetFloat(PrefAmbienceVol, 0.8f);
+
+        library = Resources.Load<GameAudioLibrary>(GameAudioLibrary.ResourcesPath);
+
+        // Create pooled SFX sources
+        sfxPool = new AudioSource[SfxPoolSize];
+        for (int i = 0; i < SfxPoolSize; i++)
         {
-            library = audioLibrary;
-            EnsureAudioSources();
-            ApplySavedMixerVolumes();
-            PlayMusicForScene(SceneManager.GetActiveScene().name);
-        }
-
-        public static void PlaySFX(GameSFXType type)
-        {
-            if (Instance != null)
-                Instance.PlaySFXInternal(type);
-        }
-
-        public void PlaySFXInternal(GameSFXType type)
-        {
-            if (type == GameSFXType.None || library == null)
-                return;
-
-            // Throttle repeated watchtower alarms so they don't stack every frame
-            if (type == GameSFXType.WatchtowerAlarm)
-            {
-                if (Time.unscaledTime - lastAlarmTime < 2.2f)
-                    return;
-                lastAlarmTime = Time.unscaledTime;
-            }
-
-            AudioClip clip = library.GetSFX(type, out float volMul, out bool allowPitch);
-            if (clip == null) return;
-
-            EnsureAudioSources();
-            AudioSource src = sfxPool[nextSfxIndex];
-            nextSfxIndex = (nextSfxIndex + 1) % sfxPool.Length;
-
-            float pitchJitter = allowPitch ? Random.Range(-library.pitchVariation, library.pitchVariation) : 0f;
-            float volJitter = Random.Range(-library.volumeVariation, library.volumeVariation);
-
-            src.pitch = 1f + pitchJitter;
-            src.volume = Mathf.Clamp01(library.sfxBaseVolume * volMul + volJitter);
-            src.clip = clip;
-            src.Play();
-        }
-
-        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
-        {
-            ApplySavedMixerVolumes();
-            PlayMusicForScene(scene.name);
-        }
-
-        private void PlayMusicForScene(string sceneName)
-        {
-            if (library == null) return;
-
-            string lower = (sceneName ?? string.Empty).ToLowerInvariant();
-            bool isMenuFamily = lower.Contains("login") || lower.Contains("menu") || lower.Contains("lobby");
-            AudioClip desired = isMenuFamily ? library.menuMusic : library.gameplayMusic;
-
-            if (desired == null || desired == currentMusicClip)
-                return;
-
-            currentMusicClip = desired;
-            EnsureAudioSources();
-
-            if (crossfadeRoutine != null)
-                StopCoroutine(crossfadeRoutine);
-            crossfadeRoutine = StartCoroutine(CrossfadeMusicRoutine(desired));
-        }
-
-        private IEnumerator CrossfadeMusicRoutine(AudioClip nextClip)
-        {
-            AudioSource fadeOut = usingMusicA ? musicA : musicB;
-            AudioSource fadeIn = usingMusicA ? musicB : musicA;
-            usingMusicA = !usingMusicA;
-
-            float targetVol = library != null ? library.musicBaseVolume : 0.55f;
-            float duration = library != null ? Mathf.Max(0.1f, library.musicCrossfadeSeconds) : 1.0f;
-
-            fadeIn.clip = nextClip;
-            fadeIn.volume = 0f;
-            fadeIn.Play();
-
-            float startOutVol = fadeOut.isPlaying ? fadeOut.volume : 0f;
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                fadeIn.volume = Mathf.Lerp(0f, targetVol, t);
-                if (fadeOut.isPlaying)
-                    fadeOut.volume = Mathf.Lerp(startOutVol, 0f, t);
-                yield return null;
-            }
-
-            fadeIn.volume = targetVol;
-            fadeOut.volume = 0f;
-            fadeOut.Stop();
-            crossfadeRoutine = null;
-        }
-
-        private void ApplySavedMixerVolumes()
-        {
-            if (library == null || library.mainMixer == null)
-                return;
-
-            ApplyBus(OptionsMenuController.MixerParamMaster, PlayerPrefs.GetFloat(PrefMasterVolume, 0.85f), isMaster: true);
-            ApplyBus(OptionsMenuController.MixerParamMusic, PlayerPrefs.GetFloat(PrefMusicVolume, 0.80f), isMaster: false);
-            ApplyBus(OptionsMenuController.MixerParamSfx, PlayerPrefs.GetFloat(PrefSfxVolume, 0.85f), isMaster: false);
-            ApplyBus(OptionsMenuController.MixerParamUi, PlayerPrefs.GetFloat(PrefUiVolume, 0.90f), isMaster: false);
-        }
-
-        private void ApplyBus(string param, float slider01, bool isMaster)
-        {
-            float clamped = Mathf.Clamp01(slider01);
-            float shaped = clamped * clamped;
-            float db = shaped <= 0.0001f ? -80f : 20f * Mathf.Log10(shaped);
-            library.mainMixer.SetFloat(param, db);
-            if (isMaster)
-                AudioListener.volume = clamped <= 0.0001f ? 0f : 1f;
-        }
-
-        private void EnsureAudioSources()
-        {
-            if (musicA == null)
-            {
-                musicA = CreateSource(loop: true, library != null ? library.musicMixerGroup : null);
-                musicB = CreateSource(loop: true, library != null ? library.musicMixerGroup : null);
-            }
-
-            if (sfxPool == null || sfxPool.Length == 0)
-            {
-                int count = Mathf.Clamp(sfxPoolSize, 3, 10);
-                sfxPool = new AudioSource[count];
-                for (int i = 0; i < count; i++)
-                    sfxPool[i] = CreateSource(loop: false, library != null ? library.sfxMixerGroup : null);
-            }
-        }
-
-        private AudioSource CreateSource(bool loop, UnityEngine.Audio.AudioMixerGroup group)
-        {
-            AudioSource src = gameObject.AddComponent<AudioSource>();
+            GameObject child = new GameObject($"SFX_Voice_{i:00}");
+            child.transform.SetParent(transform, false);
+            AudioSource src = child.AddComponent<AudioSource>();
             src.playOnAwake = false;
-            src.loop = loop;
-            src.spatialBlend = 0f;
-            src.ignoreListenerPause = true;
-            src.outputAudioMixerGroup = group;
-            return src;
+            src.loop = false;
+            src.rolloffMode = AudioRolloffMode.Linear;
+            sfxPool[i] = src;
         }
+
+        musicA = CreateLoopSource("Music_A");
+        musicB = CreateLoopSource("Music_B");
+        ambA = CreateLoopSource("Ambience_A");
+        ambB = CreateLoopSource("Ambience_B");
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+        NetworkMatchState.PhaseChanged += HandleNetworkPhaseChanged;
+        NetworkMatchState.ThiefCaptured += HandleNetworkThiefCaptured;
+        NetworkMatchState.ThiefRescued += HandleNetworkThiefRescued;
+        NetworkMatchState.ThiefEliminated += HandleNetworkThiefEliminated;
+        NetworkMatchState.TeamMangoGoalReached += HandleNetworkGoalReached;
+        NetworkMatchState.EscapeExitAvailable += HandleNetworkEscapeAvailable;
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        NetworkMatchState.PhaseChanged -= HandleNetworkPhaseChanged;
+        NetworkMatchState.ThiefCaptured -= HandleNetworkThiefCaptured;
+        NetworkMatchState.ThiefRescued -= HandleNetworkThiefRescued;
+        NetworkMatchState.ThiefEliminated -= HandleNetworkThiefEliminated;
+        NetworkMatchState.TeamMangoGoalReached -= HandleNetworkGoalReached;
+        NetworkMatchState.EscapeExitAvailable -= HandleNetworkEscapeAvailable;
+    }
+
+    private void Start()
+    {
+        ApplySceneAudio(SceneManager.GetActiveScene().name);
+    }
+
+    private AudioSource CreateLoopSource(string goName)
+    {
+        GameObject child = new GameObject(goName);
+        child.transform.SetParent(transform, false);
+        AudioSource src = child.AddComponent<AudioSource>();
+        src.playOnAwake = false;
+        src.loop = true;
+        src.spatialBlend = 0f;
+        src.volume = 0f;
+        return src;
+    }
+
+    private void Update()
+    {
+        float dt = Time.unscaledDeltaTime;
+        UpdateCrossfade(musicA, musicB, musicUsingA, ref musicFadeElapsed, musicFadeDuration,
+            musicTargetVolume * musicVolume * masterVolume, dt);
+        UpdateCrossfade(ambA, ambB, ambUsingA, ref ambFadeElapsed, ambFadeDuration,
+            ambTargetVolume * ambienceVolume * masterVolume, dt);
+    }
+
+    private static void UpdateCrossfade(
+        AudioSource a, AudioSource b, bool usingA,
+        ref float elapsed, float duration, float targetVol, float dt)
+    {
+        if (duration <= 0f) return;
+        elapsed += dt;
+        float t = Mathf.Clamp01(elapsed / duration);
+        AudioSource active = usingA ? a : b;
+        AudioSource inactive = usingA ? b : a;
+
+        if (active != null && active.isPlaying)
+            active.volume = Mathf.Lerp(active.volume, targetVol, t);
+        if (inactive != null && inactive.isPlaying)
+        {
+            inactive.volume = Mathf.Lerp(inactive.volume, 0f, t);
+            if (t >= 1f)
+            {
+                inactive.Stop();
+                inactive.volume = 0f;
+            }
+        }
+        if (t >= 1f)
+        {
+            if (active != null && active.isPlaying) active.volume = targetVol;
+        }
+    }
+
+    private void RefreshLoopVolumes()
+    {
+        AudioSource activeMusic = musicUsingA ? musicA : musicB;
+        if (activeMusic != null && activeMusic.isPlaying)
+            activeMusic.volume = musicTargetVolume * musicVolume * masterVolume;
+
+        AudioSource activeAmb = ambUsingA ? ambA : ambB;
+        if (activeAmb != null && activeAmb.isPlaying)
+            activeAmb.volume = ambTargetVolume * ambienceVolume * masterVolume;
+    }
+
+    // =========================================================================
+    // PUBLIC STATIC API
+    // =========================================================================
+
+    public static AudioClip GetClip(GameSoundId id)
+    {
+        GameAudioManager mgr = Instance;
+        return mgr != null && mgr.library != null ? mgr.library.GetClip(id) : null;
+    }
+
+    public static void Play2D(GameSoundId id, float volumeScale = 1f)
+    {
+        Instance?.PlayInternal(id, false, Vector3.zero, volumeScale);
+    }
+
+    public static void Play3D(GameSoundId id, Vector3 position, float volumeScale = 1f)
+    {
+        Instance?.PlayInternal(id, true, position, volumeScale);
+    }
+
+    public static void PlayMusic(GameSoundId id, float fadeSeconds = 1.0f)
+    {
+        Instance?.PlayMusicInternal(id, fadeSeconds);
+    }
+
+    public static void StopMusic(float fadeSeconds = 0.8f)
+    {
+        Instance?.StopMusicInternal(fadeSeconds);
+    }
+
+    public static void PlayAmbience(GameSoundId id, float fadeSeconds = 1.2f)
+    {
+        Instance?.PlayAmbienceInternal(id, fadeSeconds);
+    }
+
+    public static void StopAmbience(float fadeSeconds = 0.8f)
+    {
+        Instance?.StopAmbienceInternal(fadeSeconds);
+    }
+
+    // =========================================================================
+    // INTERNAL PLAYBACK
+    // =========================================================================
+
+    private void PlayInternal(GameSoundId id, bool force3D, Vector3 position, float volumeScale)
+    {
+        if (id == GameSoundId.None || library == null) return;
+        if (!library.TryGetEntry(id, out GameAudioEntry entry) || entry.clip == null) return;
+
+        float now = Time.unscaledTime;
+        if (entry.minInterval > 0f && lastPlayedTime.TryGetValue(id, out float prev) && now - prev < entry.minInterval)
+            return;
+        lastPlayedTime[id] = now;
+
+        AudioSource src = GetNextSfxSource();
+        if (src == null) return;
+
+        bool use3D = force3D && entry.spatial3D;
+        src.transform.position = position;
+        src.spatialBlend = use3D ? 1f : 0f;
+        src.minDistance = Mathf.Max(0.5f, entry.minDistance);
+        src.maxDistance = Mathf.Max(src.minDistance + 1f, entry.maxDistance);
+        src.pitch = UnityEngine.Random.Range(entry.pitchMin, entry.pitchMax);
+
+        float vol = entry.volume * Mathf.Max(0f, volumeScale) * sfxVolume * masterVolume;
+        src.volume = Mathf.Clamp01(vol);
+        src.clip = entry.clip;
+        src.Play();
+    }
+
+    private AudioSource GetNextSfxSource()
+    {
+        if (sfxPool == null || sfxPool.Length == 0) return null;
+        for (int i = 0; i < sfxPool.Length; i++)
+        {
+            int idx = (sfxPoolIndex + i) % sfxPool.Length;
+            if (!sfxPool[idx].isPlaying)
+            {
+                sfxPoolIndex = (idx + 1) % sfxPool.Length;
+                return sfxPool[idx];
+            }
+        }
+        AudioSource fallback = sfxPool[sfxPoolIndex];
+        sfxPoolIndex = (sfxPoolIndex + 1) % sfxPool.Length;
+        return fallback;
+    }
+
+    private void PlayMusicInternal(GameSoundId id, float fadeSeconds)
+    {
+        if (id == currentMusicId) return;
+        if (library == null || !library.TryGetEntry(id, out GameAudioEntry entry) || entry.clip == null) return;
+
+        currentMusicId = id;
+        musicUsingA = !musicUsingA;
+        AudioSource next = musicUsingA ? musicA : musicB;
+        next.clip = entry.clip;
+        next.volume = 0f;
+        next.Play();
+
+        musicTargetVolume = entry.volume;
+        musicFadeDuration = Mathf.Max(0.05f, fadeSeconds);
+        musicFadeElapsed = 0f;
+    }
+
+    private void StopMusicInternal(float fadeSeconds)
+    {
+        currentMusicId = GameSoundId.None;
+        musicUsingA = !musicUsingA;
+        musicTargetVolume = 0f;
+        musicFadeDuration = Mathf.Max(0.05f, fadeSeconds);
+        musicFadeElapsed = 0f;
+    }
+
+    private void PlayAmbienceInternal(GameSoundId id, float fadeSeconds)
+    {
+        if (id == currentAmbienceId) return;
+        if (library == null || !library.TryGetEntry(id, out GameAudioEntry entry) || entry.clip == null) return;
+
+        currentAmbienceId = id;
+        ambUsingA = !ambUsingA;
+        AudioSource next = ambUsingA ? ambA : ambB;
+        next.clip = entry.clip;
+        next.volume = 0f;
+        next.Play();
+
+        ambTargetVolume = entry.volume;
+        ambFadeDuration = Mathf.Max(0.05f, fadeSeconds);
+        ambFadeElapsed = 0f;
+    }
+
+    private void StopAmbienceInternal(float fadeSeconds)
+    {
+        currentAmbienceId = GameSoundId.None;
+        ambUsingA = !ambUsingA;
+        ambTargetVolume = 0f;
+        ambFadeDuration = Mathf.Max(0.05f, fadeSeconds);
+        ambFadeElapsed = 0f;
+    }
+
+    // =========================================================================
+    // SCENE & ONLINE MATCH AUTO-HOOKS
+    // =========================================================================
+
+    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        ApplySceneAudio(scene.name);
+    }
+
+    private void ApplySceneAudio(string sceneName)
+    {
+        if (string.IsNullOrEmpty(sceneName)) return;
+        string lower = sceneName.ToLowerInvariant();
+
+        if (lower.Contains("menu") || lower.Contains("login") || lower.Contains("lobby"))
+        {
+            PlayMusicInternal(GameSoundId.BgmMenu, 0.9f);
+            StopAmbienceInternal(0.6f);
+            return;
+        }
+
+        // Gameplay scenes
+        PlayMusicInternal(GameSoundId.BgmGameplayStealth, 1.0f);
+
+        // Decide day vs night ambience by directional light intensity or level index
+        bool isNight = false;
+        if (lower.Contains("warehouse") || lower.Contains("night"))
+            isNight = true;
+        else if (lower.Contains("offlinelevel_06") || lower.Contains("offlinelevel_07") ||
+                 lower.Contains("offlinelevel_08") || lower.Contains("offlinelevel_09") ||
+                 lower.Contains("offlinelevel_10"))
+            isNight = true;
+
+        PlayAmbienceInternal(isNight ? GameSoundId.AmbOrchardNight : GameSoundId.AmbOrchardDay, 1.2f);
+    }
+
+    private NetworkMatchPhase lastSeenPhase = NetworkMatchPhase.NotStarted;
+
+    private void HandleNetworkPhaseChanged(NetworkMatchState state)
+    {
+        if (state == null) return;
+        if (state.Phase == lastSeenPhase) return;
+        lastSeenPhase = state.Phase;
+
+        switch (state.Phase)
+        {
+            case NetworkMatchPhase.Playing:
+                Play2D(GameSoundId.MatchStart);
+                PlayMusicInternal(GameSoundId.BgmGameplayStealth, 0.8f);
+                break;
+
+            case NetworkMatchPhase.Finished:
+                StopMusicInternal(0.6f);
+                if (state.Outcome == NetworkMatchOutcome.ThievesWin || state.Outcome == NetworkMatchOutcome.OrchardOwnerWins)
+                {
+                    // Play Victory/Defeat based on local player's role if detectable, otherwise Victory fanfare
+                    bool localWon = DidLocalPlayerWin(state.Outcome);
+                    Play2D(localWon ? GameSoundId.MatchVictory : GameSoundId.MatchDefeat);
+                }
+                break;
+        }
+    }
+
+    private static bool DidLocalPlayerWin(NetworkMatchOutcome outcome)
+    {
+        NetworkPlayerController[] controllers = FindObjectsByType<NetworkPlayerController>(FindObjectsSortMode.None);
+        foreach (NetworkPlayerController ctrl in controllers)
+        {
+            if (ctrl != null && ctrl.Object != null && ctrl.Object.HasInputAuthority)
+            {
+                bool isThief = ctrl.IsThief;
+                return (isThief && outcome == NetworkMatchOutcome.ThievesWin) ||
+                       (!isThief && outcome == NetworkMatchOutcome.OrchardOwnerWins);
+            }
+        }
+        return true;
+    }
+
+    private void HandleNetworkThiefCaptured(NetworkMatchState _, int __, string ___) => Play2D(GameSoundId.UiNotify);
+    private void HandleNetworkThiefRescued(NetworkMatchState _, int __, int ___) => Play2D(GameSoundId.ThiefRescued);
+    private void HandleNetworkThiefEliminated(NetworkMatchState _, int __) => Play2D(GameSoundId.ThiefEliminated);
+    private void HandleNetworkGoalReached(NetworkMatchState _, int __, int ___) => Play2D(GameSoundId.MatchGoalReached);
+
+    private void HandleNetworkEscapeAvailable(NetworkMatchState _, string __)
+    {
+        Play2D(GameSoundId.MatchGoalReached);
+        PlayMusicInternal(GameSoundId.BgmGameplayChase, 0.8f);
     }
 }

@@ -186,7 +186,7 @@ namespace MangoHeist.UI
                 bool gained = lastDelivered >= 0 && delivered > lastDelivered;
                 if (gained)
                 {
-                    MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoDeliver);
+                    GameAudioManager.Play2D(GameSoundId.ThiefMangoDeliver);
                     if (objectiveText != null)
                     {
                         Transform barTr = objectiveText.transform.parent != null ? objectiveText.transform.parent : objectiveText.transform;
@@ -332,7 +332,7 @@ namespace MangoHeist.UI
                 int carrying = thiefInventory != null ? thiefInventory.MangoCount : 0;
                 if (lastCarrying >= 0 && carrying > lastCarrying)
                 {
-                    MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.MangoPick);
+                    GameAudioManager.Play2D(GameSoundId.ThiefHarvest);
                     Transform bagIcon = statusCardRect != null ? statusCardRect.Find("MangoBagIcon") : null;
                     StartCoroutine(PunchScaleRoutine((bagIcon != null ? bagIcon : mangoBagText.transform) as RectTransform, 1.34f, 0.26f));
                     SpawnFloatingDelta(statusCardRect != null ? statusCardRect : mangoBagText.rectTransform, $"+{carrying - lastCarrying} XOÀI!", new Color(1f, 0.88f, 0.24f, 1f), new Vector2(18f, -34f));
@@ -379,7 +379,7 @@ namespace MangoHeist.UI
             {
                 alertCurrentlyShown = show;
                 if (show && watchtower)
-                    MangoHeist.Audio.GameAudioManager.PlaySFX(MangoHeist.Audio.GameSFXType.WatchtowerAlarm);
+                    GameAudioManager.Play2D(GameSoundId.WatchtowerAlarm);
                 AnimateAlertBanner(show);
             }
 

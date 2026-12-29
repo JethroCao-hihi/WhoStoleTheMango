@@ -1,5 +1,6 @@
 using Assets.Scripts.GameManager;
 using Fusion;
+using MangoHeist.UI;
 using UnityEngine;
 
 /// <summary>
@@ -41,6 +42,7 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
     private bool lastShowThiefHud;
     private bool lastShowOwnerHud;
     private bool lastShowCardSelection;
+    private bool introBannerShown;
 
     public bool IsRoleConfirmed => HasValidLocalPlayer() && localRoleState.IsRoleConfirmed;
     public NetworkPlayerTeam ConfirmedRole => localRoleState != null ? localRoleState.CurrentRole : NetworkPlayerTeam.Thief;
@@ -506,6 +508,26 @@ public sealed class RoleHUDVisibilityController : MonoBehaviour
 
         if (changed)
         {
+            if (!introBannerShown && (showThiefHud || showOwnerHud) && lastMatchPhase == NetworkMatchPhase.Playing)
+            {
+                introBannerShown = true;
+                Canvas rootCanvas = GetComponentInParent<Canvas>();
+                if (showOwnerHud)
+                {
+                    UILevelIntroBanner.ShowOnCanvas(
+                        rootCanvas,
+                        "PHE CHỦ VƯỜN  •  BẢO VỆ VƯỜN XOÀI",
+                        "Ngăn chặn lũ trộm hái xoài! Dùng bẫy, thả chó và ném dép để bắt giữ!");
+                }
+                else
+                {
+                    UILevelIntroBanner.ShowOnCanvas(
+                        rootCanvas,
+                        "PHE TRỘM XOÀI  •  PHI VỤ ĐẠI CHIẾN",
+                        "Hái trộm xoài mang về điểm giao và giải cứu đồng đội bị trói!");
+                }
+            }
+
             string roleText = lastRoleConfirmed ? lastRole.ToString() : "Unconfirmed";
             Debug.Log(
                 $"[RoleHUD] Visibility updated. LocalRole={roleText}, Phase={lastMatchPhase}, " +

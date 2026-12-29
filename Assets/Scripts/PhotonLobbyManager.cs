@@ -59,6 +59,28 @@ namespace MangoHeist.Networking
         private const string LobbyScenePath = "Assets/Scenes/phan MInh/LobbyScene.unity";
         private const string GameSceneName = "GameScene";
         private const string GameScenePath = "Assets/Scenes/phan MInh/GameScene.unity";
+
+        private static int ResolveSceneBuildIndex(string preferredPath, string sceneName)
+        {
+            int exactIndex = SceneUtility.GetBuildIndexByScenePath(preferredPath);
+            if (exactIndex >= 0)
+                return exactIndex;
+
+            string suffix = "/" + sceneName + ".unity";
+            int count = SceneManager.sceneCountInBuildSettings;
+            for (int i = 0; i < count; i++)
+            {
+                string path = SceneUtility.GetScenePathByBuildIndex(i);
+                if (!string.IsNullOrEmpty(path) &&
+                    (path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(System.IO.Path.GetFileNameWithoutExtension(path), sceneName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
         private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         // Protocol v5 adds per-client build identity and the complete locally
         // observed roster to readiness diagnostics. Bump this whenever wire
@@ -427,49 +449,90 @@ namespace MangoHeist.Networking
             if (SceneManager.GetActiveScene().name == GameSceneName)
             {
                 Keyboard keyboard = Keyboard.current;
-                if (!Application.isFocused || keyboard == null || ShouldBlockGameplayInput())
+                bool mobileMode = MangoHeist.UI.Mobile.UIControlModeSettings.IsMobileMode;
+                if (!Application.isFocused || (keyboard == null && !mobileMode) || ShouldBlockGameplayInput())
                 {
                     ClearGameplayInput();
                 }
                 else
                 {
                     cachedMove = Vector2.zero;
-                    if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) cachedMove.x -= 1f;
-                    if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) cachedMove.x += 1f;
-                    if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) cachedMove.y -= 1f;
-                    if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) cachedMove.y += 1f;
-                    cachedMove = Vector2.ClampMagnitude(cachedMove, 1f);
+                    if (keyboard != null)
+                    {
+                        if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) cachedMove.x -= 1f;
+                        if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) cachedMove.x += 1f;
+                        if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) cachedMove.y -= 1f;
+                        if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) cachedMove.y += 1f;
 
+                        if (keyboard.eKey.wasPressedThisFrame)
+                            pendingInteract = true;
 
-                    if (keyboard.eKey.wasPressedThisFrame)
-                        pendingInteract = true;
+                        if (keyboard.fKey.wasPressedThisFrame)
+                            pendingHarvest = true;
 
-                    if (keyboard.fKey.wasPressedThisFrame)
-                        pendingHarvest = true;
+                        if (keyboard.spaceKey.wasPressedThisFrame)
+                            pendingJump = true;
 
-                    if (keyboard.spaceKey.wasPressedThisFrame)
-                        pendingJump = true;
+                        if (keyboard.qKey.wasPressedThisFrame)
+                            pendingDropMango = true;
 
-                    if (keyboard.qKey.wasPressedThisFrame)
-                        pendingDropMango = true;
+                        // Owner abilities
+                        if (keyboard.digit1Key.wasPressedThisFrame)
+                            pendingGardenTrap = true;
 
-                    // Owner abilities
-                    if (keyboard.digit1Key.wasPressedThisFrame)
-                        pendingGardenTrap = true;
+                        if (keyboard.digit2Key.wasPressedThisFrame)
+                            pendingGardenDog = true;
 
-                    if (keyboard.digit2Key.wasPressedThisFrame)
-                        pendingGardenDog = true;
-
-                    if (keyboard.digit3Key.wasPressedThisFrame)
-                        pendingGardenSlipper = true;
+                        if (keyboard.digit3Key.wasPressedThisFrame)
+                            pendingGardenSlipper = true;
 
 #if UNITY_EDITOR
-                    if (keyboard.gKey.wasPressedThisFrame) pendingDebugGiveMango = true;
+                        if (keyboard.gKey.wasPressedThisFrame) pendingDebugGiveMango = true;
 #endif
+                    }
 
-                    sprintHeld = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
-                    crouchHeld = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
-                    rescueHeld = keyboard.rKey.isPressed;
+                    bool kbSprint = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+                    bool kbCrouch = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+                    bool kbRescue = keyboard != null && keyboard.rKey.isPressed;
+
+                    if (mobileMode)
+                    {
+                        cachedMove += MangoHeist.UI.Mobile.MobileVirtualInput.MoveInput;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.ThiefInteract) ||
+                            MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.OwnerCarryInteract) ||
+                            MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.OwnerAttack))
+                            pendingInteract = true;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.ThiefHarvest))
+                            pendingHarvest = true;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.Jump))
+                        {
+                            pendingJump = true;
+                            MangoHeist.UI.Mobile.MobileVirtualInput.SetToggleState(MangoHeist.UI.Mobile.MobileActionId.Crouch, false);
+                        }
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.ThiefDropMango))
+                            pendingDropMango = true;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.OwnerSkillTrap))
+                            pendingGardenTrap = true;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.OwnerSkillDog))
+                            pendingGardenDog = true;
+
+                        if (MangoHeist.UI.Mobile.MobileVirtualInput.ConsumePress(MangoHeist.UI.Mobile.MobileActionId.OwnerSkillSlipper))
+                            pendingGardenSlipper = true;
+                    }
+
+                    cachedMove = Vector2.ClampMagnitude(cachedMove, 1f);
+
+                    bool mobileCrouch = mobileMode && MangoHeist.UI.Mobile.MobileVirtualInput.IsToggled(MangoHeist.UI.Mobile.MobileActionId.Crouch);
+                    sprintHeld = kbSprint || (mobileMode && !mobileCrouch && MangoHeist.UI.Mobile.MobileVirtualInput.IsAutoSprinting);
+                    crouchHeld = kbCrouch || mobileCrouch;
+                    rescueHeld = kbRescue || (mobileMode &&
+                        MangoHeist.UI.Mobile.MobileVirtualInput.IsHeld(MangoHeist.UI.Mobile.MobileActionId.ThiefRescue));
                 }
 
                 TryCompletePendingGameSceneSetup();
@@ -720,10 +783,10 @@ namespace MangoHeist.Networking
                 return;
             }
 
-            int buildIndex = SceneUtility.GetBuildIndexByScenePath(GameScenePath);
+            int buildIndex = ResolveSceneBuildIndex(GameScenePath, GameSceneName);
             if (buildIndex < 0)
             {
-                StatusMessage = $"Cannot start: {GameScenePath} is not enabled in Build Settings.";
+                StatusMessage = $"Cannot start: {GameSceneName} is not enabled in Build Settings.";
                 InvokeChangedSafely();
                 return;
             }
@@ -893,7 +956,7 @@ namespace MangoHeist.Networking
                 // >>> BỔ SUNG ĐOẠN NÀY ĐỂ TỰ ĐỘNG CHUYỂN SANG LOBBY SCENE KHI LÀ HOST <<<
                 if (runner.IsServer && SceneManager.GetActiveScene().name == MenuSceneName)
                 {
-                    int lobbyBuildIndex = SceneUtility.GetBuildIndexByScenePath(LobbyScenePath);
+                    int lobbyBuildIndex = ResolveSceneBuildIndex(LobbyScenePath, LobbySceneName);
                     if (lobbyBuildIndex >= 0)
                     {
                         runner.LoadScene(SceneRef.FromIndex(lobbyBuildIndex), LoadSceneMode.Single);
@@ -3389,7 +3452,7 @@ namespace MangoHeist.Networking
                 StatusMessage = "Could not mark the pre-play match as aborted; returning to Lobby without resetting it.";
             }
 
-            int lobbyBuildIndex = SceneUtility.GetBuildIndexByScenePath(LobbyScenePath);
+            int lobbyBuildIndex = ResolveSceneBuildIndex(LobbyScenePath, LobbySceneName);
             if (lobbyBuildIndex < 0)
             {
                 FailLobbyReturn("LobbyScene is not enabled in Build Settings.");

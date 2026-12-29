@@ -13,7 +13,9 @@ public class gardenOwner : MonoBehaviour
     public Transform movementCamera;
     [Min(0f)] public float walkSpeed = 3f;
     [Min(0f)] public float runSpeed = 6f;
-    [Min(0f)] public float jumpHeight = 1.5f;
+    [Min(0f)] public float jumpHeight = 1.25f;
+    [Range(0f, 0.25f)] public float jumpTakeoffDelay = 0.08f;
+    [Range(0f, 0.25f)] public float jumpLandHoldDuration = 0.07f;
     public float gravity = -25f;
     [Min(0f)] public float rotationSpeed = 12f;
 
@@ -53,6 +55,10 @@ public class gardenOwner : MonoBehaviour
     [Min(0f)] public float slipperCooldown = 1f;
     [Min(0f)] public float throwSpeed = 18f;
     public float throwUpSpeed = 3f;
+    [Tooltip("Delay (seconds) from Triggering Throw animation until the slipper leaves the hand.")]
+    [Range(0f, 1.5f)] public float throwReleaseDelay = 0.58f;
+    [Tooltip("Delay (seconds) from Triggering PlaceTrap animation until the trap appears on the ground.")]
+    [Range(0f, 2.5f)] public float trapPlaceDelay = 1.00f;
 
     public GardenPlayer Player => player;
     public float AttackCooldownRemaining => Mathf.Max(0f, nextAttackTime - Time.time);
@@ -68,22 +74,47 @@ public class gardenOwner : MonoBehaviour
     private GardenPlayer player;
     private GardenDog activeDog;
     private readonly List<GardenTrap> placedTraps = new List<GardenTrap>();
+    private const float ReferenceOwnerJumpClipDuration = 0.68f;
     private float verticalSpeed;
     private float airborneTimer;
+    private bool jumpWindupActive;
+    private float jumpWindupTimer;
+    private bool jumpInFlight;
+    private float jumpLandHoldTimer;
+    private float targetMoveBlend;
+    private float targetCarryBlend;
+    private float currentJumpAnimSpeed = 1f;
     private float nextAttackTime;
     private float attackVisualUntil;
     private float nextTrapTime;
     private float nextDogTime;
     private float nextSlipperTime;
+
+    // Delayed action execution so trap & slipper spawn right at the animation's release/touch frame
+    private bool pendingTrapActive;
+    private float pendingTrapTimer;
+    private Vector3 pendingTrapPos;
+    private Quaternion pendingTrapRot;
+
+    private bool pendingThrowActive;
+    private float pendingThrowTimer;
+    private bool pendingThrowHasAimTarget;
+    private Vector3 pendingThrowAimTarget;
     private bool hasAttackTrigger;
     private bool hasAttackBool;
     private GameObject attackSwingVisual;
+    private static readonly int MoveBlendHash = Animator.StringToHash("MoveBlend");
+    private static readonly int CarryBlendHash = Animator.StringToHash("CarryBlend");
+    private static readonly int JumpSpeedHash = Animator.StringToHash("JumpSpeed");
     private static readonly int AttackHash = Animator.StringToHash("Attack");
     private static readonly int IsAttackHash = Animator.StringToHash("isAttack");
     private static readonly int IsCarryingHash = Animator.StringToHash("isCarrying");
     private static readonly int PlaceTrapHash = Animator.StringToHash("PlaceTrap");
     private static readonly int TieThiefHash = Animator.StringToHash("TieThief");
     private static readonly int ThrowHash = Animator.StringToHash("Throw");
+    private bool hasMoveBlendFloat;
+    private bool hasCarryBlendFloat;
+    private bool hasJumpSpeedFloat;
     private bool hasCarryingBool;
     private bool hasPlaceTrapTrigger;
     private bool hasTieThiefTrigger;
@@ -145,6 +176,9 @@ public class gardenOwner : MonoBehaviour
 
     private void CacheAnimatorParameters()
     {
+        hasMoveBlendFloat = false;
+        hasCarryBlendFloat = false;
+        hasJumpSpeedFloat = false;
         hasAttackTrigger = false;
         hasAttackBool = false;
         hasCarryingBool = false;
@@ -154,6 +188,12 @@ public class gardenOwner : MonoBehaviour
         if (animator == null || animator.runtimeAnimatorController == null) return;
         foreach (AnimatorControllerParameter param in animator.parameters)
         {
+            if (param.nameHash == MoveBlendHash && param.type == AnimatorControllerParameterType.Float)
+                hasMoveBlendFloat = true;
+            if (param.nameHash == CarryBlendHash && param.type == AnimatorControllerParameterType.Float)
+                hasCarryBlendFloat = true;
+            if (param.nameHash == JumpSpeedHash && param.type == AnimatorControllerParameterType.Float)
+                hasJumpSpeedFloat = true;
             if (param.nameHash == AttackHash && param.type == AnimatorControllerParameterType.Trigger)
                 hasAttackTrigger = true;
             if (param.nameHash == IsAttackHash && param.type == AnimatorControllerParameterType.Bool)
@@ -172,6 +212,8 @@ public class gardenOwner : MonoBehaviour
     private void Update()
     {
         UpdateAttackVisual();
+        TickPendingActions(Time.deltaTime);
+        TickAnimatorBlend(Time.deltaTime);
 
         // External controllers can call Move and the Try... methods instead.
         if (!readKeyboardInput) return;
@@ -298,8 +340,16 @@ public class gardenOwner : MonoBehaviour
     public void Stop()
     {
         verticalSpeed = 0f;
+        jumpWindupActive = false;
+        jumpWindupTimer = 0f;
+        jumpInFlight = false;
+        jumpLandHoldTimer = 0f;
+        airborneTimer = 0f;
+        isJumping = false;
         isWalk = false;
         isRun = false;
+        targetMoveBlend = 0f;
+        targetCarryBlend = 0f;
         UpdateAnimator();
     }
 
@@ -316,11 +366,45 @@ public class gardenOwner : MonoBehaviour
         input = Vector2.ClampMagnitude(input, 1f);
         Vector3 direction = player.CanMove ? forward * input.y + right * input.x : Vector3.zero;
 
-        bool grounded = controller.isGrounded;
-        if (grounded && verticalSpeed < 0f) verticalSpeed = -2f;
+        bool groundedBeforeMove = controller.isGrounded;
         float effectiveGravity = Mathf.Min(-0.01f, gravity);
-        if (grounded && jump && player.CanMove && !IsCarryingThief)
-            verticalSpeed = Mathf.Sqrt(jumpHeight * -2f * effectiveGravity);
+
+        if (jumpLandHoldTimer > 0f)
+            jumpLandHoldTimer = Mathf.Max(0f, jumpLandHoldTimer - deltaTime);
+
+        if (IsCarryingThief || !player.CanMove)
+        {
+            jumpWindupActive = false;
+            jumpWindupTimer = 0f;
+        }
+
+        if (groundedBeforeMove && jump && player.CanMove && !IsCarryingThief && !jumpWindupActive && !jumpInFlight)
+        {
+            jumpLandHoldTimer = 0f;
+            if (jumpTakeoffDelay > 0.005f)
+            {
+                jumpWindupActive = true;
+                jumpWindupTimer = jumpTakeoffDelay;
+            }
+            else
+            {
+                LaunchOwnerJump(effectiveGravity);
+            }
+        }
+
+        if (jumpWindupActive)
+        {
+            jumpWindupTimer -= deltaTime;
+            if (jumpWindupTimer <= 0f || !groundedBeforeMove)
+            {
+                jumpWindupActive = false;
+                jumpWindupTimer = 0f;
+                LaunchOwnerJump(effectiveGravity);
+            }
+        }
+
+        if (groundedBeforeMove && !jumpInFlight && verticalSpeed < 0f)
+            verticalSpeed = -2f;
         verticalSpeed += effectiveGravity * deltaTime;
 
         if (direction.sqrMagnitude > 0.001f)
@@ -332,23 +416,52 @@ public class gardenOwner : MonoBehaviour
             + Vector3.up * verticalSpeed) * deltaTime);
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
-        if (controller.isGrounded)
+        bool groundedAfterMove = controller.isGrounded;
+        if (groundedAfterMove)
         {
+            if (jumpInFlight && verticalSpeed <= 0.05f)
+            {
+                jumpInFlight = false;
+                jumpLandHoldTimer = direction.sqrMagnitude > 0.001f ? jumpLandHoldDuration * 0.6f : jumpLandHoldDuration;
+            }
             airborneTimer = 0f;
-            isJumping = false;
         }
         else
         {
             airborneTimer += deltaTime;
-            isJumping = verticalSpeed > 0.25f || airborneTimer > 0.08f;
         }
+
+        isJumping = !IsCarryingThief && (jumpWindupActive || jumpInFlight || (!groundedAfterMove && airborneTimer > 0.10f) || jumpLandHoldTimer > 0f);
+        float expectedAirtime = 2f * Mathf.Sqrt(2f * Mathf.Max(0.25f, jumpHeight) / Mathf.Abs(effectiveGravity));
+        float totalJumpWindow = jumpTakeoffDelay + expectedAirtime + jumpLandHoldDuration;
+        currentJumpAnimSpeed = Mathf.Clamp(ReferenceOwnerJumpClipDuration / Mathf.Max(0.3f, totalJumpWindow), 0.75f, 1.45f);
 
         Vector3 horizontalVelocity = controller.velocity;
         horizontalVelocity.y = 0f;
         bool moving = horizontalVelocity.sqrMagnitude > 0.01f;
         isWalk = moving && !run && !isJumping;
         isRun = moving && run && !isJumping;
+        targetMoveBlend = (!moving || isJumping) ? 0f : (run ? 1f : 0.5f);
+        targetCarryBlend = (IsCarryingThief && moving) ? 1f : 0f;
         UpdateAnimator();
+    }
+
+    private void LaunchOwnerJump(float effectiveGravity)
+    {
+        jumpInFlight = true;
+        airborneTimer = 0f;
+        verticalSpeed = Mathf.Sqrt(Mathf.Max(0.1f, jumpHeight) * -2f * effectiveGravity);
+    }
+
+    private void TickAnimatorBlend(float dt)
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        if (hasMoveBlendFloat)
+            animator.SetFloat(MoveBlendHash, targetMoveBlend, 0.08f, dt);
+        if (hasCarryBlendFloat)
+            animator.SetFloat(CarryBlendHash, IsCarryingThief ? targetCarryBlend : 0f, 0.10f, dt);
+        if (hasJumpSpeedFloat)
+            animator.SetFloat(JumpSpeedHash, currentJumpAnimSpeed);
     }
 
     private void UpdateAnimator()
@@ -359,6 +472,7 @@ public class gardenOwner : MonoBehaviour
         animator.SetBool("isRun", isRun);
         if (hasAttackBool) animator.SetBool(IsAttackHash, IsAttacking);
         if (hasCarryingBool) animator.SetBool(IsCarryingHash, IsCarryingThief);
+        if (hasJumpSpeedFloat) animator.SetFloat(JumpSpeedHash, currentJumpAnimSpeed);
     }
 
     /// <summary>
@@ -557,12 +671,83 @@ public class gardenOwner : MonoBehaviour
             player.Stun(stunDuration);
     }
 
+    private void CancelPendingActions()
+    {
+        pendingTrapActive = false;
+        pendingTrapTimer = 0f;
+        pendingThrowActive = false;
+        pendingThrowTimer = 0f;
+    }
+
+    private void TickPendingActions(float dt)
+    {
+        if (player == null || !player.IsAlive || !player.CanMove || IsCarryingThief)
+        {
+            CancelPendingActions();
+            return;
+        }
+
+        if (pendingTrapActive)
+        {
+            pendingTrapTimer -= dt;
+            if (pendingTrapTimer <= 0f)
+            {
+                pendingTrapActive = false;
+                SpawnPendingTrapNow();
+            }
+        }
+
+        if (pendingThrowActive)
+        {
+            pendingThrowTimer -= dt;
+            if (pendingThrowTimer <= 0f)
+            {
+                pendingThrowActive = false;
+                SpawnPendingSlipperNow();
+            }
+        }
+    }
+
     public bool TryPlaceTrap()
     {
-        if (!player.CanMove || IsCarryingThief || trapPrefab == null || Time.time < nextTrapTime) return false;
+        if (!player.CanMove || IsCarryingThief || trapPrefab == null || pendingTrapActive || Time.time < nextTrapTime) return false;
         Vector3 origin = transform.position + transform.forward * placementDistance + Vector3.up * 2f;
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 5f, groundMask,
             QueryTriggerInteraction.Ignore)) return false;
+
+        pendingTrapPos = hit.point + hit.normal * 0.03f;
+        pendingTrapRot = Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation;
+        nextTrapTime = Time.time + Mathf.Max(trapCooldown, trapPlaceDelay + 0.1f);
+
+        if (animator != null && animator.runtimeAnimatorController != null && hasPlaceTrapTrigger)
+        {
+            animator.ResetTrigger(PlaceTrapHash);
+            animator.SetTrigger(PlaceTrapHash);
+        }
+
+        if (trapPlaceDelay > 0.02f)
+        {
+            pendingTrapActive = true;
+            pendingTrapTimer = trapPlaceDelay;
+        }
+        else
+        {
+            SpawnPendingTrapNow();
+        }
+        return true;
+    }
+
+    private void SpawnPendingTrapNow()
+    {
+        if (trapPrefab == null || player == null || !player.IsAlive) return;
+
+        // Re-sample ground directly in front of Owner at the exact ground-touch moment
+        Vector3 origin = transform.position + transform.forward * placementDistance + Vector3.up * 2f;
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 5f, groundMask, QueryTriggerInteraction.Ignore))
+        {
+            pendingTrapPos = hit.point + hit.normal * 0.03f;
+            pendingTrapRot = Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation;
+        }
 
         placedTraps.RemoveAll(t => t == null);
         int trapLimit = Mathf.Max(1, maxActiveTraps);
@@ -573,17 +758,9 @@ public class gardenOwner : MonoBehaviour
             if (oldest != null) Destroy(oldest.gameObject);
         }
 
-        GardenTrap trap = Instantiate(trapPrefab, hit.point + hit.normal * 0.03f,
-            Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation);
+        GardenTrap trap = Instantiate(trapPrefab, pendingTrapPos, pendingTrapRot);
         trap.Initialize(player);
         placedTraps.Add(trap);
-        nextTrapTime = Time.time + trapCooldown;
-        if (animator != null && animator.runtimeAnimatorController != null && hasPlaceTrapTrigger)
-        {
-            animator.ResetTrigger(PlaceTrapHash);
-            animator.SetTrigger(PlaceTrapHash);
-        }
-        return true;
     }
 
     public bool TryCallDog()
@@ -610,44 +787,24 @@ public class gardenOwner : MonoBehaviour
 
     public bool TryThrowSlipper()
     {
-        Vector3 velocity = transform.forward * throwSpeed + Vector3.up * throwUpSpeed;
-        return LaunchSlipperWithVelocity(velocity);
+        return BeginSlipperThrow(hasAimTarget: false, aimTargetWorldPos: Vector3.zero);
     }
 
     /// <summary>Throws a slipper with ballistic arc aimed toward targetWorldPosition (used by OwnerAI).</summary>
     public bool TryThrowSlipperAt(Vector3 targetWorldPosition)
     {
-        Vector3 origin = ResolveThrowOrigin();
-        Vector3 aimPoint = targetWorldPosition + Vector3.up * 1.0f;
-        Vector3 toTarget = aimPoint - origin;
-        Vector3 horizontal = new Vector3(toTarget.x, 0f, toTarget.z);
-        float horizDist = horizontal.magnitude;
-
-        if (horizDist < 0.25f)
-            return TryThrowSlipper();
-
-        float safeSpeed = Mathf.Max(4f, throwSpeed);
-        float flightTime = Mathf.Clamp(horizDist / safeSpeed, 0.12f, 1.35f);
-        float gravityMag = Mathf.Abs(Physics.gravity.y);
-        float vy = (toTarget.y + 0.5f * gravityMag * flightTime * flightTime) / flightTime;
-        vy = Mathf.Clamp(vy, -2f, Mathf.Max(throwUpSpeed * 2.2f, 8f));
-
-        Vector3 velocity = horizontal.normalized * (horizDist / flightTime) + Vector3.up * vy;
-        return LaunchSlipperWithVelocity(velocity);
+        return BeginSlipperThrow(hasAimTarget: true, aimTargetWorldPos: targetWorldPosition);
     }
 
-    private bool LaunchSlipperWithVelocity(Vector3 velocity)
+    private bool BeginSlipperThrow(bool hasAimTarget, Vector3 aimTargetWorldPos)
     {
-        if (!player.CanMove || IsCarryingThief || slipperPrefab == null || Time.time < nextSlipperTime) return false;
-        Vector3 origin = ResolveThrowOrigin();
-        Vector3 flatDir = new Vector3(velocity.x, 0f, velocity.z);
-        Quaternion spawnRot = flatDir.sqrMagnitude > 0.001f
-            ? Quaternion.LookRotation(flatDir.normalized, Vector3.up)
-            : transform.rotation;
+        if (!player.CanMove || IsCarryingThief || slipperPrefab == null || pendingThrowActive || Time.time < nextSlipperTime)
+            return false;
 
-        SlipperProjectile slipper = Instantiate(slipperPrefab, origin, spawnRot);
-        slipper.Initialize(player, velocity);
-        nextSlipperTime = Time.time + slipperCooldown;
+        pendingThrowHasAimTarget = hasAimTarget;
+        pendingThrowAimTarget = aimTargetWorldPos;
+        nextSlipperTime = Time.time + Mathf.Max(slipperCooldown, throwReleaseDelay + 0.1f);
+
         if (animator != null && animator.runtimeAnimatorController != null)
         {
             if (hasThrowTrigger)
@@ -661,7 +818,59 @@ public class gardenOwner : MonoBehaviour
                 animator.SetTrigger(AttackHash);
             }
         }
+
+        if (throwReleaseDelay > 0.02f)
+        {
+            pendingThrowActive = true;
+            pendingThrowTimer = throwReleaseDelay;
+        }
+        else
+        {
+            SpawnPendingSlipperNow();
+        }
         return true;
+    }
+
+    private void SpawnPendingSlipperNow()
+    {
+        if (slipperPrefab == null || player == null || !player.IsAlive) return;
+
+        Vector3 origin = ResolveThrowOrigin();
+        Vector3 velocity;
+
+        if (pendingThrowHasAimTarget)
+        {
+            Vector3 aimPoint = pendingThrowAimTarget + Vector3.up * 1.0f;
+            Vector3 toTarget = aimPoint - origin;
+            Vector3 horizontal = new Vector3(toTarget.x, 0f, toTarget.z);
+            float horizDist = horizontal.magnitude;
+
+            if (horizDist < 0.25f)
+            {
+                velocity = transform.forward * throwSpeed + Vector3.up * throwUpSpeed;
+            }
+            else
+            {
+                float safeSpeed = Mathf.Max(4f, throwSpeed);
+                float flightTime = Mathf.Clamp(horizDist / safeSpeed, 0.12f, 1.35f);
+                float gravityMag = Mathf.Abs(Physics.gravity.y);
+                float vy = (toTarget.y + 0.5f * gravityMag * flightTime * flightTime) / flightTime;
+                vy = Mathf.Clamp(vy, -2f, Mathf.Max(throwUpSpeed * 2.2f, 8f));
+                velocity = horizontal.normalized * (horizDist / flightTime) + Vector3.up * vy;
+            }
+        }
+        else
+        {
+            velocity = transform.forward * throwSpeed + Vector3.up * throwUpSpeed;
+        }
+
+        Vector3 flatDir = new Vector3(velocity.x, 0f, velocity.z);
+        Quaternion spawnRot = flatDir.sqrMagnitude > 0.001f
+            ? Quaternion.LookRotation(flatDir.normalized, Vector3.up)
+            : transform.rotation;
+
+        SlipperProjectile slipper = Instantiate(slipperPrefab, origin, spawnRot);
+        slipper.Initialize(player, velocity);
     }
 
     private void ShowAttackSwingVisual()
@@ -706,6 +915,7 @@ public class gardenOwner : MonoBehaviour
 
     private void OnDisable()
     {
+        CancelPendingActions();
         isJumping = isWalk = isRun = false;
         verticalSpeed = 0f;
         if (attackSwingVisual != null) attackSwingVisual.SetActive(false);

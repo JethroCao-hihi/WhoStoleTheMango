@@ -124,11 +124,11 @@ public static class GameSoundCatalog
     public static readonly GameSoundSpec[] AllSpecs =
     {
         // 1. Thief
-        new(GameSoundId.ThiefStepWalk,     "SFX/Thief/thief_step_walk",     "Thief", "Trộm đi bộ",                       GameAudioCategory.Sfx, true,  false, 0.55f, 0.92f, 1.08f, 18f, 0.22f),
-        new(GameSoundId.ThiefStepRun,      "SFX/Thief/thief_step_run",      "Thief", "Trộm chạy nhanh",                  GameAudioCategory.Sfx, true,  false, 0.78f, 1.04f, 1.14f, 24f, 0.16f),
-        new(GameSoundId.ThiefStepCrouch,   "SFX/Thief/thief_step_crouch",   "Thief", "Trộm đi rón rén / ngồi",           GameAudioCategory.Sfx, true,  false, 0.35f, 0.94f, 1.06f, 10f, 0.28f),
-        new(GameSoundId.ThiefJump,         "SFX/Thief/thief_jump",          "Thief", "Nhảy / vượt rào",                  GameAudioCategory.Sfx, true,  false, 0.70f, 0.95f, 1.08f, 20f, 0.15f),
-        new(GameSoundId.ThiefLand,         "SFX/Thief/thief_land",          "Thief", "Tiếp đất sau khi nhảy",            GameAudioCategory.Sfx, true,  false, 0.72f, 0.92f, 1.06f, 20f, 0.15f),
+        new(GameSoundId.ThiefStepWalk,     "SFX/Thief/thief_step_walk",     "Thief", "Trộm đi bộ",                       GameAudioCategory.Sfx, true,  false, 0.48f, 0.92f, 1.08f, 18f, 0.22f),
+        new(GameSoundId.ThiefStepRun,      "SFX/Thief/thief_step_run",      "Thief", "Trộm chạy nhanh",                  GameAudioCategory.Sfx, true,  false, 0.60f, 0.94f, 1.08f, 24f, 0.16f),
+        new(GameSoundId.ThiefStepCrouch,   "SFX/Thief/thief_step_crouch",   "Thief", "Trộm đi rón rén / ngồi",           GameAudioCategory.Sfx, true,  false, 0.30f, 0.94f, 1.06f, 10f, 0.28f),
+        new(GameSoundId.ThiefJump,         "SFX/Thief/thief_jump",          "Thief", "Nhảy / vượt rào",                  GameAudioCategory.Sfx, true,  false, 0.55f, 0.95f, 1.08f, 20f, 0.15f),
+        new(GameSoundId.ThiefLand,         "SFX/Thief/thief_land",          "Thief", "Tiếp đất sau khi nhảy",            GameAudioCategory.Sfx, true,  false, 0.58f, 0.92f, 1.06f, 20f, 0.15f),
         new(GameSoundId.ThiefWaterSplash,  "SFX/Thief/thief_water_splash",  "Thief", "Lội / nhảy vào nước",              GameAudioCategory.Sfx, true,  false, 0.80f, 0.90f, 1.10f, 24f, 0.22f),
         new(GameSoundId.ThiefClimb,        "SFX/Thief/thief_climb",         "Thief", "Leo cây",                          GameAudioCategory.Sfx, true,  false, 0.65f, 0.92f, 1.08f, 18f, 0.28f),
         new(GameSoundId.ThiefBushHide,     "SFX/Thief/thief_bush_hide",     "Thief", "Chui vào / ra bụi rậm",            GameAudioCategory.Sfx, true,  false, 0.68f, 0.92f, 1.08f, 16f, 0.25f),
@@ -144,16 +144,16 @@ public static class GameSoundCatalog
         new(GameSoundId.ThiefExhausted,    "SFX/Thief/thief_exhausted",     "Thief", "Cạn thể lực (Stamina = 0)",        GameAudioCategory.Sfx, false, false, 0.65f, 0.96f, 1.04f, 20f, 1.50f),
 
         // 2. Owner & AI
-        new(GameSoundId.OwnerStepWalk,     "SFX/Owner/owner_step_walk",     "Owner", "Chủ vườn đi tuần",                 GameAudioCategory.Sfx, true,  false, 0.68f, 0.92f, 1.06f, 22f, 0.25f),
-        new(GameSoundId.OwnerStepRun,      "SFX/Owner/owner_step_run",      "Owner", "Chủ vườn chạy đuổi",               GameAudioCategory.Sfx, true,  false, 0.86f, 1.03f, 1.12f, 28f, 0.18f),
+        new(GameSoundId.OwnerStepWalk,     "SFX/Owner/owner_step_walk",     "Owner", "Chủ vườn đi tuần",                 GameAudioCategory.Sfx, true,  false, 0.52f, 0.92f, 1.06f, 22f, 0.25f),
+        new(GameSoundId.OwnerStepRun,      "SFX/Owner/owner_step_run",      "Owner", "Chủ vườn chạy đuổi",               GameAudioCategory.Sfx, true,  false, 0.64f, 0.94f, 1.08f, 28f, 0.18f),
         new(GameSoundId.OwnerSlipperThrow, "SFX/Owner/owner_slipper_throw", "Owner", "Ném dép",                          GameAudioCategory.Sfx, true,  false, 0.80f, 0.94f, 1.08f, 24f, 0.15f),
         new(GameSoundId.OwnerSlipperHit,   "SFX/Owner/owner_slipper_hit",   "Owner", "Dép đập trúng trộm",               GameAudioCategory.Sfx, true,  false, 0.90f, 0.93f, 1.07f, 26f, 0.10f),
         new(GameSoundId.OwnerSlipperMiss,  "SFX/Owner/owner_slipper_miss",  "Owner", "Dép rơi trúng đất / tường",        GameAudioCategory.Sfx, true,  false, 0.65f, 0.92f, 1.08f, 20f, 0.10f),
         new(GameSoundId.OwnerTrapPlace,    "SFX/Owner/owner_trap_place",    "Owner", "Đặt bẫy xuống đất",                GameAudioCategory.Sfx, true,  false, 0.78f, 0.95f, 1.05f, 20f, 0.20f),
         new(GameSoundId.OwnerTrapSnap,     "SFX/Owner/owner_trap_snap",     "Owner", "Trộm dẫm trúng bẫy",               GameAudioCategory.Sfx, true,  false, 0.92f, 0.94f, 1.06f, 28f, 0.15f),
         new(GameSoundId.OwnerDogSummon,    "SFX/Owner/owner_dog_summon",    "Owner", "Huýt sáo gọi chó",                 GameAudioCategory.Sfx, true,  false, 0.85f, 0.96f, 1.04f, 32f, 0.30f),
-        new(GameSoundId.OwnerDogBark,      "SFX/Owner/owner_dog_bark",      "Owner", "Chó sủa phát hiện / đuổi",         GameAudioCategory.Sfx, true,  false, 0.82f, 0.90f, 1.12f, 32f, 1.20f),
-        new(GameSoundId.OwnerDogBite,      "SFX/Owner/owner_dog_bite",      "Owner", "Chó cắn trúng trộm",               GameAudioCategory.Sfx, true,  false, 0.85f, 0.93f, 1.08f, 24f, 0.25f),
+        new(GameSoundId.OwnerDogBark,      "SFX/Owner/owner_dog_bark",      "Owner", "Chó sủa phát hiện / đuổi",         GameAudioCategory.Sfx, true,  false, 0.62f, 0.92f, 1.08f, 32f, 1.20f),
+        new(GameSoundId.OwnerDogBite,      "SFX/Owner/owner_dog_bite",      "Owner", "Chó cắn trúng trộm",               GameAudioCategory.Sfx, true,  false, 0.64f, 0.94f, 1.06f, 24f, 0.25f),
         new(GameSoundId.OwnerAlertSpot,    "SFX/Owner/owner_alert_spot",    "Owner", "AI Chủ vườn phát hiện trộm",       GameAudioCategory.Sfx, true,  false, 0.85f, 0.98f, 1.04f, 35f, 1.50f),
         new(GameSoundId.WatchtowerAlarm,   "SFX/Owner/watchtower_alarm",    "Owner", "Còi báo động chòi canh",           GameAudioCategory.Sfx, true,  false, 0.90f, 0.98f, 1.02f, 45f, 1.50f),
 

@@ -1,4 +1,5 @@
 using Assets.Scripts.GameManager;
+using MangoHeist.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -107,6 +108,7 @@ public sealed class OwnerGardenInfoUI : MonoBehaviour
             return;
 
         string formatted;
+        bool isUrgent = false;
         if (matchState == null || !RoleHUDUtility.IsValidNetworkObject(matchState))
         {
             formatted = "00:00";
@@ -120,6 +122,7 @@ public sealed class OwnerGardenInfoUI : MonoBehaviour
                     break;
                 case NetworkMatchPhase.Playing:
                     formatted = RoleHUDUtility.FormatMinutesSeconds(matchState.PlayingTimeRemaining);
+                    isUrgent = matchState.PlayingTimeRemaining > 0f && matchState.PlayingTimeRemaining <= 30f;
                     break;
                 case NetworkMatchPhase.Finished:
                     formatted = "00:00";
@@ -132,6 +135,8 @@ public sealed class OwnerGardenInfoUI : MonoBehaviour
                     break;
             }
         }
+
+        UIHudPulseFeedback.GetOrAdd(timerText.gameObject)?.SetUrgentPulse(isUrgent, new Color(1f, 0.36f, 0.32f, 1f));
 
         if (formatted == lastTimerString)
             return;

@@ -13,10 +13,13 @@ namespace MangoThiefAI
         private static readonly int Crouch = Animator.StringToHash("isCrouch");
         private static readonly int Jumping = Animator.StringToHash("isJumping");
         private static readonly int Sitting = Animator.StringToHash("isSitting");
+        private static readonly int Climbing = Animator.StringToHash("isClimbing");
         private static readonly int StandUp = Animator.StringToHash("StandUp");
         private static readonly int PickFruit = Animator.StringToHash("PickFruit");
         private static readonly int Speed = Animator.StringToHash("Speed");
+        private static readonly int MoveBlend = Animator.StringToHash("MoveBlend");
         private static readonly int CrouchSpeed = Animator.StringToHash("CrouchSpeed");
+        private static readonly int ClimbDir = Animator.StringToHash("ClimbDir");
         private static readonly int JumpSpeed = Animator.StringToHash("JumpSpeed");
         private static readonly int Action = Animator.StringToHash("Action");
         private static readonly int State = Animator.StringToHash("AIState");
@@ -28,10 +31,13 @@ namespace MangoThiefAI
         private bool hasCrouch;
         private bool hasJumping;
         private bool hasSitting;
+        private bool hasClimbing;
         private bool hasStandUp;
         private bool hasPickFruit;
         private bool hasSpeed;
+        private bool hasMoveBlend;
         private bool hasCrouchSpeed;
+        private bool hasClimbDir;
         private bool hasJumpSpeed;
         private bool hasAction;
         private bool hasState;
@@ -46,7 +52,8 @@ namespace MangoThiefAI
         {
             cachedAnimator = animator;
             cachedController = animator != null ? animator.runtimeAnimatorController : null;
-            hasWalk = hasRun = hasCrouch = hasJumping = hasSitting = hasStandUp = hasPickFruit = hasSpeed = hasCrouchSpeed = hasJumpSpeed = hasAction = hasState = false;
+            hasWalk = hasRun = hasCrouch = hasJumping = hasSitting = hasClimbing = hasStandUp = hasPickFruit = false;
+            hasSpeed = hasMoveBlend = hasCrouchSpeed = hasClimbDir = hasJumpSpeed = hasAction = hasState = false;
             if (cachedController == null) return;
             animator.applyRootMotion = false;
             foreach (AnimatorControllerParameter parameter in animator.parameters)
@@ -58,6 +65,7 @@ namespace MangoThiefAI
                     if (parameter.nameHash == Crouch) hasCrouch = true;
                     if (parameter.nameHash == Jumping) hasJumping = true;
                     if (parameter.nameHash == Sitting) hasSitting = true;
+                    if (parameter.nameHash == Climbing) hasClimbing = true;
                 }
                 if (parameter.nameHash == StandUp && parameter.type == AnimatorControllerParameterType.Trigger)
                     hasStandUp = true;
@@ -65,8 +73,12 @@ namespace MangoThiefAI
                     hasPickFruit = true;
                 if (parameter.nameHash == Speed && parameter.type == AnimatorControllerParameterType.Float)
                     hasSpeed = true;
+                if (parameter.nameHash == MoveBlend && parameter.type == AnimatorControllerParameterType.Float)
+                    hasMoveBlend = true;
                 if (parameter.nameHash == CrouchSpeed && parameter.type == AnimatorControllerParameterType.Float)
                     hasCrouchSpeed = true;
+                if (parameter.nameHash == ClimbDir && parameter.type == AnimatorControllerParameterType.Float)
+                    hasClimbDir = true;
                 if (parameter.nameHash == JumpSpeed && parameter.type == AnimatorControllerParameterType.Float)
                     hasJumpSpeed = true;
                 if (parameter.nameHash == Action && parameter.type == AnimatorControllerParameterType.Int)
@@ -74,8 +86,8 @@ namespace MangoThiefAI
                 if (parameter.nameHash == State && parameter.type == AnimatorControllerParameterType.Int)
                     hasState = true;
             }
-            if (!hasWalk || !hasRun)
-                Debug.LogWarning("Thief Animator needs Bool isWalk and isRun. Use Tools/Thief AI/Create Locomotion Controller.", this);
+            if (!hasMoveBlend && (!hasWalk || !hasRun))
+                Debug.LogWarning("Thief Animator needs MoveBlend or Bool isWalk/isRun. Use Tools/Animation/Fix & Audit Thief and Owner Animators.", this);
         }
 
         public void Tick(float actualSpeed, bool requestedRun, ThiefStateId state = ThiefStateId.Idle, bool climbing = false,
@@ -121,15 +133,32 @@ namespace MangoThiefAI
                 : state == ThiefStateId.ClimbDown && climbing ? 5 : 0;
 
             bool effectiveSitting = sitting || action == 2 || action == 4;
-            bool allowStandingLocomotion = action == 0 && !crouching && !effectiveSitting && !jumping;
+            bool effectiveClimbing = climbing && (action == 3 || action == 5) && !effectiveSitting;
+            bool allowStandingLocomotion = action == 0 && !crouching && !effectiveSitting && !jumping && !effectiveClimbing;
+
+            float targetMoveBlend = !allowStandingLocomotion || !moving ? 0f : (requestedRun ? 1f : 0.5f);
+            float targetCrouchBlend = crouching && moving ? 1f : 0f;
+            float targetClimbDir = action == 5 ? -1f : 1f;
+            float dt = Time.deltaTime;
 
             if (hasWalk) animator.SetBool(Walk, moving && !requestedRun && allowStandingLocomotion);
             if (hasRun) animator.SetBool(Run, moving && requestedRun && allowStandingLocomotion);
-            if (hasCrouch) animator.SetBool(Crouch, crouching && !effectiveSitting && !jumping && !climbing);
-            if (hasJumping) animator.SetBool(Jumping, jumping && !climbing && !effectiveSitting);
+            if (hasCrouch) animator.SetBool(Crouch, crouching && !effectiveSitting && !jumping && !effectiveClimbing);
+            if (hasJumping) animator.SetBool(Jumping, jumping && !effectiveClimbing && !effectiveSitting);
             if (hasSitting) animator.SetBool(Sitting, effectiveSitting);
+            if (hasClimbing) animator.SetBool(Climbing, effectiveClimbing);
             if (hasSpeed) animator.SetFloat(Speed, actualSpeed);
-            if (hasCrouchSpeed) animator.SetFloat(CrouchSpeed, moving ? 1f : 0f);
+            if (hasMoveBlend)
+            {
+                if (dt > 0f) animator.SetFloat(MoveBlend, targetMoveBlend, 0.08f, dt);
+                else animator.SetFloat(MoveBlend, targetMoveBlend);
+            }
+            if (hasCrouchSpeed)
+            {
+                if (dt > 0f) animator.SetFloat(CrouchSpeed, targetCrouchBlend, 0.10f, dt);
+                else animator.SetFloat(CrouchSpeed, targetCrouchBlend);
+            }
+            if (hasClimbDir) animator.SetFloat(ClimbDir, targetClimbDir);
             if (hasJumpSpeed) animator.SetFloat(JumpSpeed, Mathf.Clamp(jumpSpeed, 0.4f, 2.5f));
             if (hasAction) animator.SetInteger(Action, action);
             if (hasState) animator.SetInteger(State, (int)state);

@@ -48,6 +48,7 @@ public sealed class UIButtonAudioAutoBinder : MonoBehaviour
         {
             Button btn = buttons[i];
             if (btn == null) continue;
+            if (btn.GetComponent<MangoHeist.UI.UIButtonJuice>() != null) continue;
             if (btn.GetComponent<UIButtonSoundTrigger>() == null)
                 btn.gameObject.AddComponent<UIButtonSoundTrigger>();
         }

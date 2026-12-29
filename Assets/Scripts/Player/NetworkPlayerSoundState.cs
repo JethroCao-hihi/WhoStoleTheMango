@@ -44,6 +44,7 @@ public class NetworkPlayerSoundState : NetworkBehaviour
     private float lastNoiseRadius;
     private float lastNoiseTime;
     private AudioSource audioSource;
+    private NetworkPlayerController playerController;
 
     public Vector3 LastNoisePosition => lastNoisePosition;
     public float LastNoiseRadius => lastNoiseRadius;
@@ -54,6 +55,7 @@ public class NetworkPlayerSoundState : NetworkBehaviour
 
     private void Awake()
     {
+        playerController = GetComponent<NetworkPlayerController>();
         audioSource = GetComponent<AudioSource>();
         if (audioSource == null)
             audioSource = gameObject.AddComponent<AudioSource>();
@@ -102,26 +104,55 @@ public class NetworkPlayerSoundState : NetworkBehaviour
             return;
 
         lastPlayedSequence = NoiseSequence;
-        AudioClip clip = GetClip(LastNoiseType);
-        if (audioSource != null && clip != null)
-            audioSource.PlayOneShot(clip);
+        AudioClip overrideClip = GetOverrideClip(LastNoiseType);
+        if (overrideClip != null && audioSource != null)
+        {
+            GameAudioManager mgr = GameAudioManager.Instance;
+            float volScale = mgr != null ? mgr.SfxVolume * mgr.MasterVolume : 1f;
+            audioSource.pitch = Random.Range(0.94f, 1.06f);
+            audioSource.PlayOneShot(overrideClip, Mathf.Clamp01(0.75f * volScale));
+            return;
+        }
+
+        GameSoundId soundId = GetSoundId(LastNoiseType);
+        if (soundId != GameSoundId.None)
+            GameAudioManager.Play3D(soundId, transform.position);
     }
 
-    private AudioClip GetClip(PlayerNoiseType type)
+    private AudioClip GetOverrideClip(PlayerNoiseType type)
     {
         switch (type)
         {
-            case PlayerNoiseType.WalkStep: return walkClip != null ? walkClip : GameAudioManager.GetClip(GameSoundId.ThiefStepWalk);
-            case PlayerNoiseType.RunStep: return runClip != null ? runClip : GameAudioManager.GetClip(GameSoundId.ThiefStepRun);
-            case PlayerNoiseType.CrouchStep: return crouchClip != null ? crouchClip : GameAudioManager.GetClip(GameSoundId.ThiefStepCrouch);
-            case PlayerNoiseType.Harvest: return harvestClip != null ? harvestClip : GameAudioManager.GetClip(GameSoundId.ThiefHarvest);
-            case PlayerNoiseType.Splash: return splashClip != null ? splashClip : GameAudioManager.GetClip(GameSoundId.ThiefWaterSplash);
-            case PlayerNoiseType.Jump: return jumpClip != null ? jumpClip : GameAudioManager.GetClip(GameSoundId.ThiefJump);
-            case PlayerNoiseType.Landing: return jumpClip != null ? jumpClip : GameAudioManager.GetClip(GameSoundId.ThiefLand);
-            case PlayerNoiseType.Climb: return climbClip != null ? climbClip : GameAudioManager.GetClip(GameSoundId.ThiefClimb);
-            case PlayerNoiseType.MangoDrop: return dropClip != null ? dropClip : GameAudioManager.GetClip(GameSoundId.ThiefMangoDrop);
-            case PlayerNoiseType.Capture: return captureClip != null ? captureClip : GameAudioManager.GetClip(GameSoundId.ThiefCaptured);
+            case PlayerNoiseType.WalkStep: return walkClip;
+            case PlayerNoiseType.RunStep: return runClip;
+            case PlayerNoiseType.CrouchStep: return crouchClip;
+            case PlayerNoiseType.Harvest: return harvestClip;
+            case PlayerNoiseType.Splash: return splashClip;
+            case PlayerNoiseType.Jump: return jumpClip;
+            case PlayerNoiseType.Landing: return null;
+            case PlayerNoiseType.Climb: return climbClip;
+            case PlayerNoiseType.MangoDrop: return dropClip;
+            case PlayerNoiseType.Capture: return captureClip;
             default: return null;
+        }
+    }
+
+    private GameSoundId GetSoundId(PlayerNoiseType type)
+    {
+        bool isOwner = playerController != null && playerController.IsOwner;
+        switch (type)
+        {
+            case PlayerNoiseType.WalkStep: return isOwner ? GameSoundId.OwnerStepWalk : GameSoundId.ThiefStepWalk;
+            case PlayerNoiseType.RunStep: return isOwner ? GameSoundId.OwnerStepRun : GameSoundId.ThiefStepRun;
+            case PlayerNoiseType.CrouchStep: return isOwner ? GameSoundId.OwnerStepWalk : GameSoundId.ThiefStepCrouch;
+            case PlayerNoiseType.Harvest: return GameSoundId.ThiefHarvest;
+            case PlayerNoiseType.Splash: return GameSoundId.ThiefWaterSplash;
+            case PlayerNoiseType.Jump: return GameSoundId.ThiefJump;
+            case PlayerNoiseType.Landing: return GameSoundId.ThiefLand;
+            case PlayerNoiseType.Climb: return GameSoundId.ThiefClimb;
+            case PlayerNoiseType.MangoDrop: return GameSoundId.ThiefMangoDrop;
+            case PlayerNoiseType.Capture: return GameSoundId.ThiefCaptured;
+            default: return GameSoundId.None;
         }
     }
 }

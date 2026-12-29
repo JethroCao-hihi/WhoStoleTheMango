@@ -44,6 +44,7 @@
   <Project Path="UnityEditor.TestRunner.csproj" />
   <Project Path="Unity.AI.Pbr.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Runtime.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Unity.Burst.CodeGen.csproj" />
   <Project Path="Unity.Services.Authentication.csproj" />
   <Project Path="Unity.Postprocessing.Editor.csproj" />
@@ -103,7 +104,6 @@
   <Project Path="Unity.Services.Core.Components.csproj" />
   <Project Path="Unity.ProBuilder.Poly2Tri.csproj" />
   <Project Path="Unity.AI.Assistant.AssetGenerators.Editor.csproj" />
-  <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="MCPForUnity.Runtime.csproj" />
   <Project Path="Unity.Services.Core.Configuration.csproj" />
   <Project Path="Unity.Services.Authentication.PlayerAccounts.Editor.csproj" />

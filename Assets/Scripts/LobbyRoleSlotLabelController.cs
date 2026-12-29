@@ -57,6 +57,29 @@ namespace MangoHeist.UI
             ResetLabels(thiefSlotLabels);
         }
 
+        private void LateUpdate()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+                return;
+
+            Quaternion camRot = cam.transform.rotation;
+            FaceCamera(ownerSlotLabels, camRot);
+            FaceCamera(thiefSlotLabels, camRot);
+        }
+
+        private static void FaceCamera(TMP_Text[] labels, Quaternion camRot)
+        {
+            if (labels == null)
+                return;
+
+            for (int i = 0; i < labels.Length; i++)
+            {
+                if (labels[i] != null && labels[i].gameObject.activeSelf)
+                    labels[i].transform.rotation = camRot;
+            }
+        }
+
         private void RefreshLabels()
         {
             if (lobbyManager == null)
@@ -88,12 +111,14 @@ namespace MangoHeist.UI
             ApplyLabels(
                 ownerSlotLabels,
                 ownerPlayers,
-                "OWNER");
+                "CHỦ VƯỜN",
+                new Color(1f, 0.82f, 0.40f, 1f));
 
             ApplyLabels(
                 thiefSlotLabels,
                 thiefPlayers,
-                "THIEF");
+                "TRỘM XOÀI",
+                new Color(0.43f, 0.91f, 0.72f, 1f));
         }
 
         private static void ResetLabels(TMP_Text[] labels)
@@ -111,7 +136,8 @@ namespace MangoHeist.UI
         private static void ApplyLabels(
             TMP_Text[] labels,
             List<PlayerRef> players,
-            string roleName)
+            string roleName,
+            Color textColor)
         {
             if (labels == null)
                 return;
@@ -124,12 +150,16 @@ namespace MangoHeist.UI
                     continue;
 
                 PlayerRef player = players[i];
-                labels[i].fontSize = 0.55f;
+                labels[i].fontSize = 1.12f;
                 labels[i].enableAutoSizing = false;
                 labels[i].textWrappingMode = TextWrappingModes.NoWrap;
                 labels[i].alignment = TextAlignmentOptions.Center;
-                labels[i].overflowMode = TextOverflowModes.Truncate;
-                labels[i].text = $"P{player.PlayerId} - {roleName}";
+                labels[i].overflowMode = TextOverflowModes.Overflow;
+                labels[i].color = textColor;
+                labels[i].outlineColor = new Color32(18, 12, 6, 235);
+                labels[i].outlineWidth = 0.22f;
+                labels[i].fontStyle = FontStyles.Bold;
+                labels[i].text = $"P{player.PlayerId} • {roleName}";
                 labels[i].gameObject.SetActive(true);
             }
         }

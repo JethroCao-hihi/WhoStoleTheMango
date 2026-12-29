@@ -37,6 +37,7 @@ public class GardenDog : NetworkBehaviour
     [Min(0.1f)] public float attackRange = 1.6f;
     [Min(0.2f)] public float attackCooldown = 1.8f;
     [Min(0f)] public float damage = 12f;
+    [Min(0.15f)] public float attackAnimDuration = 0.42f;
 
     [Header("Animation")]
     [SerializeField] private Animator animator;
@@ -46,6 +47,7 @@ public class GardenDog : NetworkBehaviour
 
     [Networked] private float NetAnimSpeed { get; set; }
     [Networked] private float NetAnimTurn { get; set; }
+    [Networked] private int NetAttackSequence { get; set; }
 
     public GardenPlayer Target { get; private set; }
     public bool IsReturningToOwner => isReturningToOwner;
@@ -68,6 +70,16 @@ public class GardenDog : NetworkBehaviour
     private float previousYaw;
     private float localAnimSpeed;
     private float localAnimTurn;
+    private float attackAnimTimer;
+    private int lastSeenAttackSequence;
+
+    private Transform visualRoot;
+    private Vector3 visualRootBaseLocalPos;
+    private Quaternion visualRootBaseLocalRot;
+    private bool hasVisualRootBase;
+    private Transform neckBone;
+    private Transform headBone;
+    private Transform jawBone;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int TurnHash = Animator.StringToHash("Turn");
@@ -89,9 +101,33 @@ public class GardenDog : NetworkBehaviour
         {
             animator.applyRootMotion = false;
             CacheAnimatorParameters();
+            CacheBiteRigBones();
         }
 
         previousYaw = transform.eulerAngles.y;
+    }
+
+    private void CacheBiteRigBones()
+    {
+        if (animator != null && animator.transform != transform)
+        {
+            visualRoot = animator.transform;
+            if (!hasVisualRootBase)
+            {
+                visualRootBaseLocalPos = visualRoot.localPosition;
+                visualRootBaseLocalRot = visualRoot.localRotation;
+                hasVisualRootBase = true;
+            }
+        }
+
+        Transform searchRoot = animator != null ? animator.transform : transform;
+        foreach (Transform t in searchRoot.GetComponentsInChildren<Transform>(true))
+        {
+            string n = t.name;
+            if (jawBone == null && n == "DEF-jaw") jawBone = t;
+            else if (headBone == null && n == "DEF-spine.011") headBone = t;
+            else if (neckBone == null && n == "DEF-spine.010") neckBone = t;
+        }
     }
 
     private Animator ResolveRigAnimator()
@@ -131,8 +167,10 @@ public class GardenDog : NetworkBehaviour
         {
             animator.applyRootMotion = false;
             CacheAnimatorParameters();
+            CacheBiteRigBones();
         }
 
+        lastSeenAttackSequence = NetAttackSequence;
         GameAudioManager.Play3D(GameSoundId.OwnerDogSummon, transform.position);
         nextBarkTime = Time.time + 0.6f;
         previousYaw = transform.eulerAngles.y;
@@ -316,8 +354,17 @@ public class GardenDog : NetworkBehaviour
         if (canAttack && Time.time >= nextAttackTime)
         {
             nextAttackTime = Time.time + attackCooldown;
+            attackAnimTimer = Mathf.Max(0.15f, attackAnimDuration);
             GameAudioManager.Play3D(GameSoundId.OwnerDogBite, transform.position);
+            GameAudioManager.Play3D(GameSoundId.OwnerDogBark, transform.position, 0.7f);
+            nextBarkTime = Time.time + 1.6f;
             Target.TakeOwnerDamage(damage, owner);
+
+            if (Object != null && Object.IsValid && Object.HasStateAuthority)
+            {
+                NetAttackSequence++;
+                lastSeenAttackSequence = NetAttackSequence;
+            }
         }
     }
 
@@ -327,6 +374,67 @@ public class GardenDog : NetworkBehaviour
         float spd = Object.HasStateAuthority ? localAnimSpeed : NetAnimSpeed;
         float trn = Object.HasStateAuthority ? localAnimTurn : NetAnimTurn;
         ApplyAnimatorLocomotion(spd, trn, Time.deltaTime);
+
+        if (NetAttackSequence != lastSeenAttackSequence)
+        {
+            lastSeenAttackSequence = NetAttackSequence;
+            attackAnimTimer = Mathf.Max(0.15f, attackAnimDuration);
+            GameAudioManager.Play3D(GameSoundId.OwnerDogBite, transform.position);
+            GameAudioManager.Play3D(GameSoundId.OwnerDogBark, transform.position, 0.7f);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (attackAnimTimer > 0f)
+            attackAnimTimer = Mathf.Max(0f, attackAnimTimer - Time.deltaTime);
+
+        if (visualRoot == null || !hasVisualRootBase) return;
+
+        if (attackAnimTimer <= 0f)
+        {
+            visualRoot.localPosition = visualRootBaseLocalPos;
+            visualRoot.localRotation = visualRootBaseLocalRot;
+            return;
+        }
+
+        float dur = Mathf.Max(0.15f, attackAnimDuration);
+        float p = 1f - Mathf.Clamp01(attackAnimTimer / dur);
+
+        float lungeZ, hopY, bodyPitch, jawOpenDeg, headPitchDeg;
+        if (p < 0.24f)
+        {
+            float s = Mathf.SmoothStep(0f, 1f, p / 0.24f);
+            lungeZ = Mathf.Lerp(0f, -0.10f, s);
+            hopY = Mathf.Lerp(0f, -0.04f, s);
+            bodyPitch = Mathf.Lerp(0f, 7f, s);
+            jawOpenDeg = Mathf.Lerp(0f, 38f, s);
+            headPitchDeg = Mathf.Lerp(0f, -12f, s);
+        }
+        else if (p < 0.56f)
+        {
+            float t = (p - 0.24f) / 0.32f;
+            lungeZ = Mathf.Lerp(-0.10f, 0.44f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t * 1.35f)));
+            hopY = Mathf.Sin(t * Mathf.PI) * 0.13f;
+            bodyPitch = Mathf.Lerp(7f, -10f, Mathf.SmoothStep(0f, 1f, t));
+            jawOpenDeg = Mathf.Lerp(38f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t * 1.8f)));
+            headPitchDeg = Mathf.Lerp(-12f, 16f, Mathf.SmoothStep(0f, 1f, t));
+        }
+        else
+        {
+            float s = Mathf.SmoothStep(0f, 1f, (p - 0.56f) / 0.44f);
+            lungeZ = Mathf.Lerp(0.44f, 0f, s);
+            hopY = 0f;
+            bodyPitch = Mathf.Lerp(-10f, 0f, s);
+            jawOpenDeg = 0f;
+            headPitchDeg = Mathf.Lerp(16f, 0f, s);
+        }
+
+        visualRoot.localPosition = visualRootBaseLocalPos + new Vector3(0f, hopY, lungeZ);
+        visualRoot.localRotation = visualRootBaseLocalRot * Quaternion.Euler(bodyPitch, 0f, 0f);
+        if (neckBone != null) neckBone.localRotation *= Quaternion.Euler(headPitchDeg * 0.45f, 0f, 0f);
+        if (headBone != null) headBone.localRotation *= Quaternion.Euler(headPitchDeg * 0.55f, 0f, 0f);
+        if (jawBone != null && jawOpenDeg > 0.1f) jawBone.localRotation *= Quaternion.Euler(jawOpenDeg, 0f, 0f);
     }
 
     private void BeginReturnToOwner()
@@ -415,7 +523,7 @@ public class GardenDog : NetworkBehaviour
         NetworkPlayerController npc = candidate.GetComponent<NetworkPlayerController>();
         if (npc != null)
         {
-            if (!npc.IsThief || npc.IsDead || npc.IsCaptured || npc.IsDowned || npc.IsBeingCarried || npc.IsOnTreeForHUD)
+            if (!npc.IsThief || npc.IsDead || npc.IsCaptured || npc.IsDowned || npc.IsBeingCarried || npc.IsOnTreeForHUD || npc.IsClimbingForHUD)
                 return false;
         }
         return true;

@@ -44,6 +44,7 @@ public class GardenDog : MonoBehaviour
     [Min(0.1f)] public float attackRange = 1.6f;
     [Min(0.2f)] public float attackCooldown = 1.8f;
     [Min(0f)] public float damage = 12f;
+    [Min(0.15f)] public float attackAnimDuration = 0.42f;
 
     [Header("Animation")]
     [SerializeField] private Animator animator;
@@ -72,6 +73,17 @@ public class GardenDog : MonoBehaviour
     private float reengageBlockedUntil = -999f;
     private Vector3 guardHomePosition;
     private float previousYaw;
+    private float attackAnimTimer;
+    private float nextSightAlertTime;
+
+    // Visual & skeletal references for procedural Lunge + Bite animation
+    private Transform visualRoot;
+    private Vector3 visualRootBaseLocalPos;
+    private Quaternion visualRootBaseLocalRot;
+    private bool hasVisualRootBase;
+    private Transform neckBone;
+    private Transform headBone;
+    private Transform jawBone;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int TurnHash = Animator.StringToHash("Turn");
@@ -93,10 +105,34 @@ public class GardenDog : MonoBehaviour
         {
             animator.applyRootMotion = false;
             CacheAnimatorParameters();
+            CacheBiteRigBones();
         }
 
         previousYaw = transform.eulerAngles.y;
         guardHomePosition = transform.position;
+    }
+
+    private void CacheBiteRigBones()
+    {
+        if (animator != null && animator.transform != transform)
+        {
+            visualRoot = animator.transform;
+            if (!hasVisualRootBase)
+            {
+                visualRootBaseLocalPos = visualRoot.localPosition;
+                visualRootBaseLocalRot = visualRoot.localRotation;
+                hasVisualRootBase = true;
+            }
+        }
+
+        Transform searchRoot = animator != null ? animator.transform : transform;
+        foreach (Transform t in searchRoot.GetComponentsInChildren<Transform>(true))
+        {
+            string n = t.name;
+            if (jawBone == null && n == "DEF-jaw") jawBone = t;
+            else if (headBone == null && n == "DEF-spine.011") headBone = t;
+            else if (neckBone == null && n == "DEF-spine.010") neckBone = t;
+        }
     }
 
     private Animator ResolveRigAnimator()
@@ -149,6 +185,7 @@ public class GardenDog : MonoBehaviour
         {
             animator.applyRootMotion = false;
             CacheAnimatorParameters();
+            CacheBiteRigBones();
         }
 
         // The summoner should never block their own dog.
@@ -215,16 +252,16 @@ public class GardenDog : MonoBehaviour
                 nextRepathTime = Time.time + repathInterval;
             }
 
-            // Drop target if invalid, out of detection range, or thief escaped beyond leash range
+            // Drop target immediately if invalid, thief climbed a tree, out of detection range, or escaped beyond leash
             if (Target != null)
             {
-                bool targetInvalid = !Target.CanBeTargetedBy(owner);
+                bool targetInvalid = !Target.CanBeTargetedBy(owner) || IsTargetSafeOnTree(Target);
                 bool outOfDetect = HorizontalDistance(Target.transform.position, transform.position) > detectionRadius * 1.15f;
                 bool targetTooFarFromAnchor = HorizontalDistance(Target.transform.position, GetLeashAnchorPosition()) > activeLeashRadius + 2f;
 
                 if (targetInvalid || outOfDetect || targetTooFarFromAnchor)
                 {
-                    if (targetTooFarFromAnchor && !persistentGuard)
+                    if (targetTooFarFromAnchor && !persistentGuard && !IsTargetSafeOnTree(Target))
                         BeginReturnToAnchor();
                     else
                     {
@@ -321,20 +358,137 @@ public class GardenDog : MonoBehaviour
 
         UpdateAnimatorLocomotion(normalizedSpeed, normalizedTurn, dt);
 
-        // 6. Bark & Bite combat
+        // 6. Bark, Bite combat & Alert Owner by barking
         bool isChasing = !isReturningToOwner && Target != null && !canAttack && normalizedSpeed > 0.45f;
         if (isChasing && Time.time >= nextBarkTime)
         {
             nextBarkTime = Time.time + Random.Range(2.4f, 4.2f);
             GameAudioManager.Play3D(GameSoundId.OwnerDogBark, transform.position);
+            if (Time.time >= nextSightAlertTime)
+            {
+                nextSightAlertTime = Time.time + 2.2f;
+                AlertOwnerOfThief(Target);
+            }
         }
 
         if (canAttack && Time.time >= nextAttackTime)
         {
             nextAttackTime = Time.time + attackCooldown;
+            attackAnimTimer = Mathf.Max(0.15f, attackAnimDuration);
             GameAudioManager.Play3D(GameSoundId.OwnerDogBite, transform.position);
+            // Bark loudly on bite so the Garden Owner hears where the thief is and heads over
+            GameAudioManager.Play3D(GameSoundId.OwnerDogBark, transform.position, 1f);
+            nextBarkTime = Time.time + 1.6f;
             Target.TakeDamage(damage);
+            AlertOwnerOfThief(Target);
         }
+
+        if (attackAnimTimer > 0f)
+            attackAnimTimer = Mathf.Max(0f, attackAnimTimer - dt);
+    }
+
+    private void LateUpdate()
+    {
+        if (visualRoot == null || !hasVisualRootBase) return;
+
+        if (attackAnimTimer <= 0f)
+        {
+            visualRoot.localPosition = visualRootBaseLocalPos;
+            visualRoot.localRotation = visualRootBaseLocalRot;
+            return;
+        }
+
+        float dur = Mathf.Max(0.15f, attackAnimDuration);
+        float p = 1f - Mathf.Clamp01(attackAnimTimer / dur); // 0 -> 1 over bite cycle
+
+        float lungeZ;
+        float hopY;
+        float bodyPitch;
+        float jawOpenDeg;
+        float headPitchDeg;
+
+        if (p < 0.24f)
+        {
+            // Phase 1: Quick crouch coil & open jaws wide
+            float s = Mathf.SmoothStep(0f, 1f, p / 0.24f);
+            lungeZ = Mathf.Lerp(0f, -0.10f, s);
+            hopY = Mathf.Lerp(0f, -0.04f, s);
+            bodyPitch = Mathf.Lerp(0f, 7f, s);
+            jawOpenDeg = Mathf.Lerp(0f, 38f, s);
+            headPitchDeg = Mathf.Lerp(0f, -12f, s);
+        }
+        else if (p < 0.56f)
+        {
+            // Phase 2: Explosive forward lunge & jaw snap!
+            float t = (p - 0.24f) / 0.32f;
+            float snap = Mathf.Sin(t * Mathf.PI);
+            lungeZ = Mathf.Lerp(-0.10f, 0.44f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t * 1.35f)));
+            hopY = snap * 0.13f;
+            bodyPitch = Mathf.Lerp(7f, -10f, Mathf.SmoothStep(0f, 1f, t));
+            jawOpenDeg = Mathf.Lerp(38f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, t * 1.8f)));
+            headPitchDeg = Mathf.Lerp(-12f, 16f, Mathf.SmoothStep(0f, 1f, t));
+        }
+        else
+        {
+            // Phase 3: Recoil smoothly back to neutral stance
+            float s = Mathf.SmoothStep(0f, 1f, (p - 0.56f) / 0.44f);
+            lungeZ = Mathf.Lerp(0.44f, 0f, s);
+            hopY = 0f;
+            bodyPitch = Mathf.Lerp(-10f, 0f, s);
+            jawOpenDeg = 0f;
+            headPitchDeg = Mathf.Lerp(16f, 0f, s);
+        }
+
+        visualRoot.localPosition = visualRootBaseLocalPos + new Vector3(0f, hopY, lungeZ);
+        visualRoot.localRotation = visualRootBaseLocalRot * Quaternion.Euler(bodyPitch, 0f, 0f);
+
+        if (neckBone != null)
+            neckBone.localRotation *= Quaternion.Euler(headPitchDeg * 0.45f, 0f, 0f);
+        if (headBone != null)
+            headBone.localRotation *= Quaternion.Euler(headPitchDeg * 0.55f, 0f, 0f);
+        if (jawBone != null && jawOpenDeg > 0.1f)
+            jawBone.localRotation *= Quaternion.Euler(jawOpenDeg, 0f, 0f);
+    }
+
+    private void AlertOwnerOfThief(GardenPlayer thief)
+    {
+        if (thief == null) return;
+        Vector3 thiefPos = thief.transform.position;
+
+        // Report sighting to Owner AI so it hears the dog's bark and runs straight to assist
+        if (owner != null)
+        {
+            var perception = owner.GetComponent<GardenOwnerAI.OwnerPerception>();
+            if (perception != null)
+                perception.ReportExternalSighting(thief, thiefPos);
+        }
+        else if (persistentGuard)
+        {
+            foreach (var perception in FindObjectsByType<GardenOwnerAI.OwnerPerception>(FindObjectsSortMode.None))
+            {
+                if (perception != null && perception.isActiveAndEnabled)
+                    perception.ReportExternalSighting(thief, thiefPos);
+            }
+        }
+    }
+
+    private bool IsTargetSafeOnTree(GardenPlayer candidate)
+    {
+        if (candidate == null) return false;
+
+        var thiefCtrl = candidate.GetComponent<ThiefPlayer.ThiefPlayerController>();
+        if (thiefCtrl != null && (thiefCtrl.IsPerchedInTree || thiefCtrl.IsClimbing))
+            return true;
+
+        var thiefClimber = candidate.GetComponent<MangoThiefAI.ThiefClimber>();
+        if (thiefClimber != null && thiefClimber.ControlsMovement)
+            return true;
+
+        // Fallback vertical clearance check (thief climbed well above the dog's reach)
+        if (candidate.transform.position.y - transform.position.y > 1.8f)
+            return true;
+
+        return false;
     }
 
     private void BeginReturnToAnchor()
@@ -436,13 +590,15 @@ public class GardenDog : MonoBehaviour
         {
             if (candidate == null || !candidate.CanBeTargetedBy(owner)) continue;
 
-            // Do not chase targets already outside our leash boundary from the owner / home anchor
+            // Do not chase targets already outside our leash boundary or safely up in a tree
             if (HorizontalDistance(candidate.transform.position, anchor) > activeLeash)
+                continue;
+            if (IsTargetSafeOnTree(candidate))
                 continue;
 
             var thiefCtrl = candidate.GetComponent<ThiefPlayer.ThiefPlayerController>();
             float sqrDist = (candidate.transform.position - transform.position).sqrMagnitude;
-            if (thiefCtrl != null && (thiefCtrl.IsHiddenInBush || thiefCtrl.IsPerchedInTree) && sqrDist > 4f)
+            if (thiefCtrl != null && thiefCtrl.IsHiddenInBush && sqrDist > 4f)
                 continue;
 
             float effectiveRadius = (thiefCtrl != null && thiefCtrl.IsCrouching) ? detectionRadius * 0.65f : detectionRadius;

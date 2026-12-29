@@ -25,6 +25,10 @@ namespace GardenOwnerAI
         [Min(0.01f)] public float progressDistance = 0.2f;
         [Min(0)] public int maxStuckRepaths = 2;
 
+        [Header("Footstep Audio")]
+        [Min(0.15f)] public float walkFootstepInterval = 0.50f;
+        [Min(0.12f)] public float runFootstepInterval = 0.31f;
+
         [Header("Debug")]
         public bool drawGizmos = true;
 
@@ -43,6 +47,7 @@ namespace GardenOwnerAI
         private int stuckCount;
         private float lastProgressTime;
         private float nextRepathTime;
+        private float footstepTimer;
         private Vector3 progressAnchor;
         private Vector3 targetDestination;
 
@@ -77,6 +82,7 @@ namespace GardenOwnerAI
         {
             path.Clear();
             currentWaypoint = 0;
+            footstepTimer = 0f;
             Status = OwnerMoveStatus.None;
             if (owner == null) owner = GetComponent<gardenOwner>();
             if (owner != null) owner.Stop();
@@ -117,6 +123,17 @@ namespace GardenOwnerAI
             // Move towards waypoint
             Vector3 moveDirection = toTarget.normalized;
             owner.MoveWorld(moveDirection, RequestedRun, false);
+
+            // Play 3D Owner footsteps
+            float stepInterval = RequestedRun ? runFootstepInterval : walkFootstepInterval;
+            footstepTimer += deltaTime;
+            if (footstepTimer >= stepInterval)
+            {
+                footstepTimer = 0f;
+                GameAudioManager.Play3D(
+                    RequestedRun ? GameSoundId.OwnerStepRun : GameSoundId.OwnerStepWalk,
+                    transform.position);
+            }
 
             // Stuck detection
             CheckProgress();

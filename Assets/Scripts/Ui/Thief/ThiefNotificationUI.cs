@@ -14,6 +14,10 @@ public sealed class ThiefNotificationUI : MonoBehaviour
     [SerializeField] private TMP_Text warningText;
     [SerializeField] private TMP_Text actionNotificationText;
 
+    [Header("Optional Banner Containers (Auto-toggled with text)")]
+    [SerializeField] private GameObject warningBannerRoot;
+    [SerializeField] private GameObject actionBannerRoot;
+
     [Header("Display Durations")]
     [SerializeField, Min(0.5f)] private float warningDisplayDuration = 4.5f;
     [SerializeField, Min(0.5f)] private float actionDisplayDuration = 5f;
@@ -111,6 +115,8 @@ public sealed class ThiefNotificationUI : MonoBehaviour
 
         lastWarningTimeByKey[key] = now;
         warningText.text = message;
+        if (warningBannerRoot != null && !warningBannerRoot.activeSelf)
+            warningBannerRoot.SetActive(true);
         if (!warningText.gameObject.activeSelf)
             warningText.gameObject.SetActive(true);
         GameAudioManager.Play2D(GameSoundId.UiNotify);
@@ -125,6 +131,8 @@ public sealed class ThiefNotificationUI : MonoBehaviour
             return;
 
         actionNotificationText.text = message;
+        if (actionBannerRoot != null && !actionBannerRoot.activeSelf)
+            actionBannerRoot.SetActive(true);
         if (!actionNotificationText.gameObject.activeSelf)
             actionNotificationText.gameObject.SetActive(true);
         GameAudioManager.Play2D(GameSoundId.UiNotify, 0.8f);
@@ -149,6 +157,8 @@ public sealed class ThiefNotificationUI : MonoBehaviour
             warningText.text = string.Empty;
             warningText.gameObject.SetActive(false);
         }
+        if (warningBannerRoot != null)
+            warningBannerRoot.SetActive(false);
     }
 
     private void HideAction()
@@ -160,5 +170,7 @@ public sealed class ThiefNotificationUI : MonoBehaviour
             actionNotificationText.text = string.Empty;
             actionNotificationText.gameObject.SetActive(false);
         }
+        if (actionBannerRoot != null)
+            actionBannerRoot.SetActive(false);
     }
 }

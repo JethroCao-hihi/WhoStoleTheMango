@@ -72,8 +72,9 @@ namespace MangoThiefAI
 
         public bool TryHarvest(ThiefInventory inventory, Vector3 thiefFeet, float customRange = 0f)
         {
+            float effectiveCustom = Mathf.Max(customRange, 2.8f);
             if (!HasMangoes || inventory == null || inventory.IsFull
-                || !IsWithinHarvestRange(thiefFeet, customRange)) return false;
+                || !IsWithinHarvestRange(thiefFeet, effectiveCustom)) return false;
             MangoCount--;
             if (!inventory.TryAddMango()) { MangoCount++; return false; }
             nextRegrow = Time.time + regrowInterval;

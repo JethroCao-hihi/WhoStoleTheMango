@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameAudioLibrary
   entries:
   - id: 1
-    clip: {fileID: 8300000, guid: 3cc3b1bf30d3dae459e771e1f6cbb63a, type: 3}
-    volume: 0.55
+    clip: {fileID: 8300000, guid: b2ee0a4a6b896b746829c1cd0c616876, type: 3}
+    volume: 0.48
     pitchMin: 0.92
     pitchMax: 1.08
     spatial3D: 1
@@ -24,9 +24,9 @@ MonoBehaviour:
     minInterval: 0.22
     category: 0
   - id: 2
-    clip: {fileID: 8300000, guid: a3510579db6778244b7f8ddd29eae74e, type: 3}
-    volume: 0.72
-    pitchMin: 0.93
+    clip: {fileID: 8300000, guid: f288a97b841eb1e4a81f38ce72f0a8d7, type: 3}
+    volume: 0.6
+    pitchMin: 0.94
     pitchMax: 1.08
     spatial3D: 1
     minDistance: 1.5
@@ -34,8 +34,8 @@ MonoBehaviour:
     minInterval: 0.16
     category: 0
   - id: 3
-    clip: {fileID: 8300000, guid: 78043669f2ab73245a8d8aa56b913293, type: 3}
-    volume: 0.35
+    clip: {fileID: 8300000, guid: c9e3e429d15068b40b414885ae99b630, type: 3}
+    volume: 0.3
     pitchMin: 0.94
     pitchMax: 1.06
     spatial3D: 1
@@ -45,7 +45,7 @@ MonoBehaviour:
     category: 0
   - id: 4
     clip: {fileID: 8300000, guid: cc8481f3592789b46b4a12260a9b0323, type: 3}
-    volume: 0.7
+    volume: 0.55
     pitchMin: 0.95
     pitchMax: 1.08
     spatial3D: 1
@@ -55,7 +55,7 @@ MonoBehaviour:
     category: 0
   - id: 5
     clip: {fileID: 8300000, guid: 4eab3e99b1a657d42a5dc38af2d5c895, type: 3}
-    volume: 0.72
+    volume: 0.58
     pitchMin: 0.92
     pitchMax: 1.06
     spatial3D: 1
@@ -194,8 +194,8 @@ MonoBehaviour:
     minInterval: 1.5
     category: 0
   - id: 19
-    clip: {fileID: 8300000, guid: 48716f5ee1ec4524fb9ea1cd35d9797b, type: 3}
-    volume: 0.68
+    clip: {fileID: 8300000, guid: 83661fa78b4d0924faea9c067db9a84a, type: 3}
+    volume: 0.52
     pitchMin: 0.92
     pitchMax: 1.06
     spatial3D: 1
@@ -204,8 +204,8 @@ MonoBehaviour:
     minInterval: 0.25
     category: 0
   - id: 20
-    clip: {fileID: 8300000, guid: 337a2dee7d171204689633b0ab01237f, type: 3}
-    volume: 0.82
+    clip: {fileID: 8300000, guid: 7c800d5f575de184daa3e0b693154550, type: 3}
+    volume: 0.64
     pitchMin: 0.93
     pitchMax: 1.07
     spatial3D: 1
@@ -275,9 +275,9 @@ MonoBehaviour:
     category: 0
   - id: 27
     clip: {fileID: 8300000, guid: fc0eef896fa6de749b59ec3995e6dbe7, type: 3}
-    volume: 0.82
-    pitchMin: 0.9
-    pitchMax: 1.12
+    volume: 0.62
+    pitchMin: 0.92
+    pitchMax: 1.08
     spatial3D: 1
     minDistance: 1.5
     maxDistance: 32
@@ -285,7 +285,7 @@ MonoBehaviour:
     category: 0
   - id: 28
     clip: {fileID: 8300000, guid: fecb18eb125ac664485be9d954f4865e, type: 3}
-    volume: 0.85
+    volume: 0.64
     pitchMin: 0.93
     pitchMax: 1.08
     spatial3D: 1

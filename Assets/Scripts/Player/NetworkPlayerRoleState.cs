@@ -112,5 +112,13 @@ public sealed class NetworkPlayerRoleState : NetworkBehaviour
             ownerVisualRoot.SetActive(
                 hasConfirmedRole && CurrentRole == NetworkPlayerTeam.OrchardOwner);
         }
+
+        // Hide placeholder debug nose Cube when displaying the 3D Owner model
+        Transform debugCube = transform.Find("Cube");
+        if (debugCube != null)
+        {
+            debugCube.gameObject.SetActive(
+                !(hasConfirmedRole && CurrentRole == NetworkPlayerTeam.OrchardOwner));
+        }
     }
 }

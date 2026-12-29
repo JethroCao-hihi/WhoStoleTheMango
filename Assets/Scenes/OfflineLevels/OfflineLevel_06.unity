@@ -31076,7 +31076,7 @@ MonoBehaviour:
   walkSpeed: 3.2
   runSpeed: 6.5
   crouchSpeed: 1.8
-  jumpHeight: 1.6
+  jumpHeight: 1.25
   gravity: -25
   rotationSpeed: 14
   crouchHeightRatio: 0.58

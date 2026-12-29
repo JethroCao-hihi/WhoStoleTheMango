@@ -17,10 +17,199 @@ namespace MangoThiefAI.Editor
         private const string ThiefClimbDownFbx = "Assets/Animation/trom/Climbing Down Wall.fbx";
         private const string ThiefClimbUpInPlaceAnim = "Assets/Animation/trom/Climbing_InPlace.anim";
         private const string ThiefClimbDownInPlaceAnim = "Assets/Animation/trom/ClimbingDown_InPlace.anim";
+        private const string ThiefJumpFbx = "Assets/Animation/trom/Jump.fbx";
+        private const string ThiefJumpInPlaceAnim = "Assets/Animation/trom/Jump_InPlace.anim";
 
         private const string OwnerThrowFbx = "Assets/Animation/ChuVuon/Throw Object.fbx";
         private const string OwnerJumpFbx = "Assets/Animation/ChuVuon/Jumping (1).fbx";
         private const string OwnerJumpInPlaceAnim = "Assets/Animation/ChuVuon/Jumping_InPlace.anim";
+
+        [MenuItem("Tools/Animation/Full Project Animation Audit")]
+        public static void FullProjectAnimationAudit()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("=== FULL PROJECT ANIMATION, RIG & ROOT-MOTION AUDIT ===");
+
+            AuditControllerAgainstPrefab(
+                "THIEF",
+                ThiefControllerPath,
+                "Assets/Prefabs/Thief_Player.prefab",
+                sb);
+
+            AuditControllerAgainstPrefab(
+                "GARDEN OWNER",
+                OwnerControllerPath,
+                "Assets/Prefabs/Owner_AI.prefab",
+                sb);
+
+            AuditControllerAgainstPrefab(
+                "DOG (P_GermanShepherd)",
+                "Assets/Sprite/BuildMap/RSG_DogsPack/HDRP/Animations/P_GermanShepherd.controller",
+                "Assets/Sprite/BuildMap/GardenOwnerGenerated/Dog.prefab",
+                sb);
+
+            string outPath = @"C:\Users\ADMIN\.gemini\antigravity\brain\c0f3dbc8-fc88-4924-a515-fe2fa85882e1\scratch\animation_audit_report.txt";
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(outPath));
+            System.IO.File.WriteAllText(outPath, sb.ToString());
+            Debug.Log($"[FULL AUDIT] Report written to {outPath}");
+        }
+
+        private static void AuditControllerAgainstPrefab(string label, string controllerPath, string prefabPath, StringBuilder sb)
+        {
+            sb.AppendLine($"\n==================== {label} ====================");
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            if (controller == null)
+            {
+                sb.AppendLine($"[ERROR] Controller not found: {controllerPath}");
+                return;
+            }
+            if (prefab == null)
+            {
+                sb.AppendLine($"[ERROR] Prefab not found: {prefabPath}");
+                return;
+            }
+
+            // Find Animator root transform inside prefab
+            Animator prefabAnim = prefab.GetComponent<Animator>() ?? prefab.GetComponentInChildren<Animator>(true);
+            Transform animRoot = prefabAnim != null ? prefabAnim.transform : prefab.transform;
+            HashSet<string> validPaths = new HashSet<string> { "" };
+            CollectTransformPaths(animRoot, "", validPaths);
+            sb.AppendLine($"Controller: {controllerPath}");
+            sb.AppendLine($"Prefab: {prefabPath} | AnimatorRoot='{animRoot.name}' | BonePaths={validPaths.Count}");
+            sb.AppendLine("Parameters: " + string.Join(", ", controller.parameters.Select(p => $"{p.name}({p.type})")));
+
+            AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            foreach (ChildAnimatorState cs in sm.states)
+            {
+                AnimatorState st = cs.state;
+                sb.AppendLine($"\n  [STATE] '{st.name}' | speed={st.speed:F2} | speedParam={(st.speedParameterActive ? st.speedParameter : "none")} | exits={st.transitions.Length}");
+                if (st.motion is AnimationClip clip)
+                {
+                    AuditSingleClip(clip, validPaths, sb, "    ");
+                }
+                else if (st.motion is BlendTree bt)
+                {
+                    sb.AppendLine($"    BlendTree '{bt.name}' (children={bt.children.Length})");
+                    foreach (ChildMotion child in bt.children)
+                    {
+                        if (child.motion is AnimationClip childClip)
+                            AuditSingleClip(childClip, validPaths, sb, "      ");
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("    [ISSUE] NULL or unsupported Motion!");
+                }
+            }
+        }
+
+        private static void CollectTransformPaths(Transform root, string prefix, HashSet<string> paths)
+        {
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform child = root.GetChild(i);
+                string path = string.IsNullOrEmpty(prefix) ? child.name : prefix + "/" + child.name;
+                paths.Add(path);
+                CollectTransformPaths(child, path, paths);
+            }
+        }
+
+        private static void AuditSingleClip(AnimationClip clip, HashSet<string> validPaths, StringBuilder sb, string indent)
+        {
+            string clipAssetPath = AssetDatabase.GetAssetPath(clip);
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            EditorCurveBinding[] bindings = AnimationUtility.GetCurveBindings(clip);
+
+            HashSet<string> uniqueBonePaths = new HashSet<string>();
+            int matchedBones = 0;
+            float maxKeyTime = 0f;
+
+            foreach (EditorCurveBinding b in bindings)
+            {
+                uniqueBonePaths.Add(b.path);
+                AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+                if (c != null && c.length > 0)
+                {
+                    float lastT = c.keys[c.length - 1].time;
+                    if (lastT > maxKeyTime) maxKeyTime = lastT;
+                }
+            }
+            foreach (string bp in uniqueBonePaths)
+            {
+                if (validPaths.Contains(bp)) matchedBones++;
+            }
+
+            string rigStatus = matchedBones == 0 ? "RIG_MISMATCH_0%" : (matchedBones < uniqueBonePaths.Count ? $"PARTIAL_RIG({matchedBones}/{uniqueBonePaths.Count})" : $"OK({matchedBones}/{uniqueBonePaths.Count})");
+            string stopTimeStatus = Mathf.Abs(settings.stopTime - maxKeyTime) > 0.06f ? $" | [STOPTIME_MISMATCH: stopTime={settings.stopTime:F2}s vs lastKey={maxKeyTime:F2}s]" : "";
+            sb.AppendLine($"{indent}Clip='{clip.name}' ({clipAssetPath}) | len={clip.length:F2}s | loop={clip.isLooping} | rig={rigStatus}{stopTimeStatus}");
+
+            // Check root/pelvis position displacement
+            foreach (EditorCurveBinding b in bindings)
+            {
+                if (!b.propertyName.StartsWith("m_LocalPosition.", StringComparison.Ordinal)) continue;
+                AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+                if (c == null || c.length < 2) continue;
+
+                float minV = float.MaxValue, maxV = float.MinValue;
+                float startV = c.Evaluate(0f);
+                float endV = c.Evaluate(clip.length);
+                for (int i = 0; i <= 50; i++)
+                {
+                    float v = c.Evaluate(clip.length * i / 50f);
+                    if (v < minV) minV = v;
+                    if (v > maxV) maxV = v;
+                }
+                float range = maxV - minV;
+                float delta = Mathf.Abs(endV - startV);
+                if (range > 0.12f || delta > 0.08f)
+                {
+                    sb.AppendLine($"{indent}  [POS] {b.path}.{b.propertyName}: start={startV:F3}, min={minV:F3}, max={maxV:F3}, end={endV:F3} (range={range:F2}m, drift={delta:F2}m)");
+                }
+            }
+        }
+
+        [MenuItem("Tools/Animation/Update Thief Jump Animation")]
+        public static void UpdateThiefJumpOnly()
+        {
+            StringBuilder report = new StringBuilder();
+            report.AppendLine("=== UPDATE THIEF JUMP ANIMATION ===");
+
+            AnimationClip climbUpClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ThiefClimbUpInPlaceAnim)
+                ?? PrepareLoopingClimbClip(ThiefClimbUpFbx, ThiefClimbUpInPlaceAnim, "mixamorig:Hips", report);
+            AnimationClip climbDownClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ThiefClimbDownInPlaceAnim)
+                ?? PrepareLoopingClimbClip(ThiefClimbDownFbx, ThiefClimbDownInPlaceAnim, "mixamorig:Hips", report);
+            AnimationClip thiefJumpClip = PrepareThiefCleanJumpClip(ThiefJumpFbx, ThiefJumpInPlaceAnim, report);
+
+            RebuildThiefController(climbUpClip, climbDownClip, thiefJumpClip, report);
+            SyncThiefPrefabAndActiveSceneJumpSettings(report);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            AuditController(
+                ThiefControllerPath,
+                new Dictionary<string, AnimatorControllerParameterType>
+                {
+                    { "Speed", AnimatorControllerParameterType.Float },
+                    { "isWalk", AnimatorControllerParameterType.Bool },
+                    { "isRun", AnimatorControllerParameterType.Bool },
+                    { "isCrouch", AnimatorControllerParameterType.Bool },
+                    { "isJumping", AnimatorControllerParameterType.Bool },
+                    { "isSitting", AnimatorControllerParameterType.Bool },
+                    { "StandUp", AnimatorControllerParameterType.Trigger },
+                    { "Action", AnimatorControllerParameterType.Int },
+                    { "AIState", AnimatorControllerParameterType.Int },
+                    { "CrouchSpeed", AnimatorControllerParameterType.Float },
+                    { "JumpSpeed", AnimatorControllerParameterType.Float },
+                    { "PickFruit", AnimatorControllerParameterType.Trigger },
+                },
+                new HashSet<string> { "Idle", "Walk", "Run", "CrouchWalk", "Climb", "ClimbDown" },
+                report);
+
+            Debug.Log(report.ToString());
+        }
 
         [MenuItem("Tools/Animation/Update Garden Owner Jump Animation")]
         public static void UpdateOwnerJumpOnly()
@@ -60,11 +249,12 @@ namespace MangoThiefAI.Editor
             // 1. Inspect and prepare new FBX clips (looping + in-place baking if root drifts)
             AnimationClip climbUpClip = PrepareLoopingClimbClip(ThiefClimbUpFbx, ThiefClimbUpInPlaceAnim, "mixamorig:Hips", report);
             AnimationClip climbDownClip = PrepareLoopingClimbClip(ThiefClimbDownFbx, ThiefClimbDownInPlaceAnim, "mixamorig:Hips", report);
+            AnimationClip thiefJumpClip = PrepareThiefCleanJumpClip(ThiefJumpFbx, ThiefJumpInPlaceAnim, report);
             AnimationClip throwClip = InspectOneShotClip(OwnerThrowFbx, "Bip001", report);
             AnimationClip jumpClip = PrepareCleanJumpClip(OwnerJumpFbx, OwnerJumpInPlaceAnim, report);
 
             // 2. Rebuild ThiefLocomotion.controller cleanly
-            RebuildThiefController(climbUpClip, climbDownClip, report);
+            RebuildThiefController(climbUpClip, climbDownClip, thiefJumpClip, report);
 
             // 3. Rebuild GardenOwner.controller cleanly
             RebuildOwnerController(throwClip, jumpClip, report);
@@ -87,6 +277,7 @@ namespace MangoThiefAI.Editor
                     { "Action", AnimatorControllerParameterType.Int },
                     { "AIState", AnimatorControllerParameterType.Int },
                     { "CrouchSpeed", AnimatorControllerParameterType.Float },
+                    { "JumpSpeed", AnimatorControllerParameterType.Float },
                     { "PickFruit", AnimatorControllerParameterType.Trigger },
                 },
                 new HashSet<string> { "Idle", "Walk", "Run", "CrouchWalk", "Climb", "ClimbDown" },
@@ -346,6 +537,8 @@ namespace MangoThiefAI.Editor
             }
 
             AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(srcClip);
+            settings.startTime = 0f;
+            settings.stopTime = newDur;
             settings.loopTime = false;
             settings.keepOriginalPositionY = true;
             AnimationUtility.SetAnimationClipSettings(dst, settings);
@@ -355,6 +548,186 @@ namespace MangoThiefAI.Editor
 
             report.AppendLine($"  -> Baked clean in-place jump clip: {outAnimPath} (len={newDur:F2}s, zero double-jump lift)");
             return dst;
+        }
+
+        /// <summary>
+        /// Bakes Thief's Mixamo Jump.fbx (mixamorig:Hips) into a grounded, zero-drift In-Place jump clip:
+        /// - Eliminates the +2.87m Z root translation so CharacterController owns horizontal motion.
+        /// - Preserves natural knee-bend hip dip below standingRootY (~0.68m) during takeoff push-off (0..0.09s)
+        ///   and landing absorption (0.70..0.84s) so feet stay planted on the ground.
+        /// - Strips airborne vertical root lift above standingRootY (+0.66m) so the visual mesh never flies above
+        ///   its CharacterController capsule.
+        /// - Trims off the post-landing walking step (0.85..1.00s) so standing jumps recover cleanly into Idle.
+        /// </summary>
+        private static AnimationClip PrepareThiefCleanJumpClip(string fbxPath, string outAnimPath, StringBuilder report)
+        {
+            AnimationClip srcClip = InspectOneShotClip(fbxPath, "mixamorig:Hips", report);
+            if (srcClip == null)
+            {
+                report.AppendLine($"[WARN] {fbxPath} not found, falling back to Assets/Animation/trom/Jumping (2).fbx");
+                return PrepareCleanJumpClip("Assets/Animation/trom/Jumping (2).fbx", outAnimPath, report);
+            }
+
+            // Measure standing hip height from Walk/Idle on the same Ch46 thief rig (~0.685m)
+            float standingRootY = 0.685f;
+            AnimationClip refWalk = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animation/Walking_InPlace.anim");
+            if (refWalk != null)
+            {
+                foreach (EditorCurveBinding wb in AnimationUtility.GetCurveBindings(refWalk))
+                {
+                    if (wb.path == "mixamorig:Hips" && wb.propertyName == "m_LocalPosition.y")
+                    {
+                        AnimationCurve wc = AnimationUtility.GetEditorCurve(refWalk, wb);
+                        if (wc != null && wc.length > 0)
+                            standingRootY = wc.Evaluate(0f);
+                        break;
+                    }
+                }
+            }
+
+            EditorCurveBinding[] bindings = AnimationUtility.GetCurveBindings(srcClip);
+            const string rootPath = "mixamorig:Hips";
+            AnimationCurve rootYCurve = null;
+            foreach (EditorCurveBinding b in bindings)
+            {
+                if (b.path == rootPath && b.propertyName == "m_LocalPosition.y")
+                {
+                    rootYCurve = AnimationUtility.GetEditorCurve(srcClip, b);
+                    break;
+                }
+            }
+
+            // Determine peak and touchdown + landing absorption window
+            float trimStart = 0f;
+            float trimEnd = Mathf.Min(srcClip.length, 0.84f);
+            if (rootYCurve != null)
+            {
+                float maxY = float.MinValue;
+                float peakT = srcClip.length * 0.37f;
+                const int samples = 120;
+                for (int i = 0; i <= samples; i++)
+                {
+                    float t = srcClip.length * i / samples;
+                    float y = rootYCurve.Evaluate(t);
+                    if (y > maxY) { maxY = y; peakT = t; }
+                }
+
+                // Find lowest landing compression point after peakT, then include ~0.08s recovery
+                float minLandY = float.MaxValue;
+                float minLandT = peakT;
+                for (float t = peakT; t <= srcClip.length; t += 0.01f)
+                {
+                    float y = rootYCurve.Evaluate(t);
+                    if (y < minLandY)
+                    {
+                        minLandY = y;
+                        minLandT = t;
+                    }
+                }
+                trimEnd = Mathf.Clamp(minLandT + 0.09f, peakT + 0.25f, srcClip.length);
+                report.AppendLine($"  -> Thief Jump analysis: standingRootY={standingRootY:F3}, startY={rootYCurve.Evaluate(0f):F3}, peakY={maxY:F3}@{peakT:F2}s, landMinY={minLandY:F3}@{minLandT:F2}s -> window=[{trimStart:F2}s..{trimEnd:F2}s]");
+            }
+
+            AnimationClip existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(outAnimPath);
+            AnimationClip dst = existing != null ? existing : new AnimationClip();
+            if (existing != null) dst.ClearCurves();
+            dst.frameRate = srcClip.frameRate;
+
+            float newDur = Mathf.Max(0.2f, trimEnd - trimStart);
+            int frameSamples = Mathf.Max(16, Mathf.CeilToInt(newDur * srcClip.frameRate) + 1);
+
+            foreach (EditorCurveBinding b in bindings)
+            {
+                AnimationCurve srcCurve = AnimationUtility.GetEditorCurve(srcClip, b);
+                if (srcCurve == null) continue;
+
+                bool isRootPos = b.path == rootPath && b.propertyName.StartsWith("m_LocalPosition.", StringComparison.Ordinal);
+                Keyframe[] newKeys = new Keyframe[frameSamples];
+
+                for (int i = 0; i < frameSamples; i++)
+                {
+                    float u = (float)i / (frameSamples - 1);
+                    float srcT = Mathf.Lerp(trimStart, trimEnd, u);
+                    float dstT = u * newDur;
+                    float val = srcCurve.Evaluate(srcT);
+
+                    if (isRootPos)
+                    {
+                        if (b.propertyName == "m_LocalPosition.x" || b.propertyName == "m_LocalPosition.z")
+                        {
+                            // Lock horizontal root in place (removes +2.87m Z forward drift)
+                            val = 0f;
+                        }
+                        else if (b.propertyName == "m_LocalPosition.y")
+                        {
+                            // Below standingRootY: preserve knee-bend crouch dip so feet plant firmly on ground at takeoff & landing.
+                            // Above standingRootY: strip Mixamo's airborne vertical translation so CharacterController drives 100% of jump height.
+                            if (val > standingRootY)
+                                val = standingRootY + (val - standingRootY) * 0.05f;
+                        }
+                    }
+
+                    newKeys[i] = new Keyframe(dstT, val);
+                }
+
+                AnimationCurve bakedCurve = new AnimationCurve(newKeys);
+                for (int i = 0; i < bakedCurve.length; i++)
+                    AnimationUtility.SetKeyLeftTangentMode(bakedCurve, i, AnimationUtility.TangentMode.Auto);
+                dst.SetCurve(b.path, b.type, b.propertyName, bakedCurve);
+            }
+
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(srcClip);
+            settings.startTime = 0f;
+            settings.stopTime = newDur;
+            settings.loopTime = false;
+            settings.keepOriginalPositionY = true;
+            AnimationUtility.SetAnimationClipSettings(dst, settings);
+
+            if (existing == null) AssetDatabase.CreateAsset(dst, outAnimPath);
+            else EditorUtility.SetDirty(dst);
+
+            report.AppendLine($"  -> Baked Thief In-Place jump clip: {outAnimPath} (len={newDur:F2}s, X/Z locked, airborne Y lift stripped)");
+            return dst;
+        }
+
+        private static void SyncThiefPrefabAndActiveSceneJumpSettings(StringBuilder report)
+        {
+            const string prefabPath = "Assets/Prefabs/Thief_Player.prefab";
+            GameObject prefabRoot = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (prefabRoot != null)
+            {
+                var ctrl = prefabRoot.GetComponent<ThiefPlayer.ThiefPlayerController>();
+                if (ctrl != null)
+                {
+                    ctrl.jumpHeight = 1.25f;
+                    ctrl.jumpTakeoffDelay = 0.09f;
+                    ctrl.jumpLandHoldDuration = 0.08f;
+                    EditorUtility.SetDirty(ctrl);
+                    PrefabUtility.SavePrefabAsset(prefabRoot);
+                    report.AppendLine($"[OK] Updated {prefabPath}: jumpHeight=1.25, takeoffDelay=0.09s, landHold=0.08s");
+                }
+            }
+
+            // Update any unpacked ThiefPlayerController instances across offline scenes
+            string[] sceneGuids = AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" });
+            string activeScenePath = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            int updatedSceneInstances = 0;
+
+            foreach (var ctrl in UnityEngine.Object.FindObjectsByType<ThiefPlayer.ThiefPlayerController>(FindObjectsSortMode.None))
+            {
+                if (ctrl == null) continue;
+                ctrl.jumpHeight = 1.25f;
+                ctrl.jumpTakeoffDelay = 0.09f;
+                ctrl.jumpLandHoldDuration = 0.08f;
+                EditorUtility.SetDirty(ctrl);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(ctrl.gameObject.scene);
+                updatedSceneInstances++;
+            }
+            if (!string.IsNullOrEmpty(activeScenePath) && updatedSceneInstances > 0)
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.SaveOpenScenes();
+                report.AppendLine($"[OK] Updated & saved active scene '{activeScenePath}' ({updatedSceneInstances} ThiefPlayerController instance(s)).");
+            }
         }
 
         private static Vector3 MeasureRootPositionDelta(AnimationClip clip, string rootBonePath, out Vector3 startPos, out Vector3 endPos)
@@ -437,7 +810,7 @@ namespace MangoThiefAI.Editor
             return dst;
         }
 
-        private static void RebuildThiefController(AnimationClip climbUpClip, AnimationClip climbDownClip, StringBuilder report)
+        private static void RebuildThiefController(AnimationClip climbUpClip, AnimationClip climbDownClip, AnimationClip jumpClip, StringBuilder report)
         {
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ThiefControllerPath);
             if (controller == null)
@@ -450,7 +823,10 @@ namespace MangoThiefAI.Editor
             AnimationClip idleClip = LoadMainClipFromAsset("Assets/Sprite/Cheft/Breathing Idle (2).fbx");
             AnimationClip walkClip = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animation/Walking_InPlace.anim");
             AnimationClip runClip = LoadMainClipFromAsset("Assets/Sprite/Cheft/Fast Run (3).fbx");
-            AnimationClip jumpClip = LoadMainClipFromAsset("Assets/Animation/Jumping.fbx");
+            if (jumpClip == null)
+                jumpClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ThiefJumpInPlaceAnim)
+                    ?? LoadMainClipFromAsset(ThiefJumpFbx)
+                    ?? LoadMainClipFromAsset("Assets/Animation/Jumping.fbx");
             AnimationClip crouchClip = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animation/trom/CrouchedWalking_InPlace.anim");
             AnimationClip sitClip = LoadMainClipFromAsset("Assets/Animation/trom/Male Sitting Pose.fbx");
             AnimationClip standUpClip = LoadMainClipFromAsset("Assets/Animation/trom/Standing Up.fbx");
@@ -473,6 +849,7 @@ namespace MangoThiefAI.Editor
             AddParam(controller, "Action", AnimatorControllerParameterType.Int, 0f);
             AddParam(controller, "AIState", AnimatorControllerParameterType.Int, 0f);
             AddParam(controller, "CrouchSpeed", AnimatorControllerParameterType.Float, 1f);
+            AddParam(controller, "JumpSpeed", AnimatorControllerParameterType.Float, 1f);
             AddParam(controller, "PickFruit", AnimatorControllerParameterType.Trigger, 0f);
 
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
@@ -481,6 +858,8 @@ namespace MangoThiefAI.Editor
             AnimatorState walk = CreateState(sm, "Walk", walkClip, 1f, new Vector3(560, -60, 0));
             AnimatorState run = CreateState(sm, "Run", runClip, 1f, new Vector3(560, 40, 0));
             AnimatorState jump = CreateState(sm, "Jump", jumpClip, 1f, new Vector3(260, -150, 0));
+            jump.speedParameterActive = true;
+            jump.speedParameter = "JumpSpeed";
             AnimatorState crouchWalk = CreateState(sm, "CrouchWalk", crouchClip, 1f, new Vector3(560, 160, 0));
             crouchWalk.speedParameterActive = true;
             crouchWalk.speedParameter = "CrouchSpeed";
@@ -492,8 +871,8 @@ namespace MangoThiefAI.Editor
 
             sm.defaultState = idle;
 
-            // AnyState transitions
-            AddAnyTransition(sm, jump, 0.08f, false, (AnimatorConditionMode.If, 0f, "isJumping"));
+            // AnyState transitions (0.04s crisp transition into Jump push-off pose)
+            AddAnyTransition(sm, jump, 0.04f, false, (AnimatorConditionMode.If, 0f, "isJumping"), (AnimatorConditionMode.IfNot, 0f, "isSitting"), (AnimatorConditionMode.Equals, 0f, "Action"));
             AddAnyTransition(sm, standUp, 0.10f, false, (AnimatorConditionMode.If, 0f, "StandUp"));
             AddAnyTransition(sm, climb, 0.10f, false, (AnimatorConditionMode.Equals, 3f, "Action"));
             AddAnyTransition(sm, climbDown, 0.10f, false, (AnimatorConditionMode.Equals, 5f, "Action"));

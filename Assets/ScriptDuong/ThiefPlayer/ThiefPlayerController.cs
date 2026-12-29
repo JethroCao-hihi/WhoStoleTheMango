@@ -19,7 +19,9 @@ namespace ThiefPlayer
         [Min(0f)] public float walkSpeed = 3.2f;
         [Min(0f)] public float runSpeed = 6.5f;
         [Min(0f)] public float crouchSpeed = 1.8f;
-        [Min(0f)] public float jumpHeight = 1.6f;
+        [Min(0f)] public float jumpHeight = 1.25f;
+        [Range(0f, 0.25f)] public float jumpTakeoffDelay = 0.09f;
+        [Range(0f, 0.25f)] public float jumpLandHoldDuration = 0.08f;
         public float gravity = -25f;
         [Min(0f)] public float rotationSpeed = 14f;
 
@@ -104,6 +106,14 @@ namespace ThiefPlayer
         // Status toast feedback state
         private float statusToastTimer;
         private float statusToastDuration = 2.5f;
+
+        // Jump timing & airborne state (syncs takeoff push-off, full jump arc, and landing recovery)
+        private const float ReferenceJumpClipActiveDuration = 0.82f;
+        private bool jumpWindupActive;
+        private float jumpWindupTimer;
+        private bool jumpInFlight;
+        private float airborneTimer;
+        private float jumpLandHoldTimer;
 
         // Audio state
         private bool wasGrounded = true;
@@ -203,10 +213,20 @@ namespace ThiefPlayer
             UpdateContextPrompt();
         }
 
+        private void ResetJumpState()
+        {
+            jumpWindupActive = false;
+            jumpWindupTimer = 0f;
+            jumpInFlight = false;
+            airborneTimer = 0f;
+            jumpLandHoldTimer = 0f;
+        }
+
         private void ExitSpecialStatesForIncapacitated()
         {
             if (IsHiddenInBush) ExitBushHide();
             if (IsClimbing || IsPerchedInTree) ForceExitClimb();
+            ResetJumpState();
             crouchToggleActive = false;
             IsCrouching = false;
             ApplyColliderHeight(standingHeight);
@@ -322,19 +342,48 @@ namespace ThiefPlayer
             bool run = wantsRun && hasMoveInput && canRun;
             UpdateStamina(run);
 
-            bool grounded = controller.isGrounded;
-            if (grounded && !wasGrounded && verticalSpeed < -4f)
-                GameAudioManager.Play3D(GameSoundId.ThiefLand, transform.position);
-            wasGrounded = grounded;
-
-            if (grounded && verticalSpeed < 0f) verticalSpeed = -2f;
+            bool groundedBeforeMove = controller.isGrounded;
             float effectiveGravity = Mathf.Min(-0.01f, gravity);
 
-            if (grounded && jump && !IsCrouching)
+            if (IsCrouching && jumpWindupActive)
             {
-                verticalSpeed = Mathf.Sqrt(jumpHeight * -2f * effectiveGravity);
-                GameAudioManager.Play3D(GameSoundId.ThiefJump, transform.position);
+                jumpWindupActive = false;
+                jumpWindupTimer = 0f;
             }
+
+            if (jumpLandHoldTimer > 0f)
+                jumpLandHoldTimer = Mathf.Max(0f, jumpLandHoldTimer - deltaTime);
+
+            // Start takeoff push-off on the ground first so the legs visibly push before flying up
+            if (groundedBeforeMove && jump && !IsCrouching && !jumpWindupActive && !jumpInFlight)
+            {
+                jumpLandHoldTimer = 0f;
+                pickFruitAnimTimer = 0f;
+                if (jumpTakeoffDelay > 0.005f)
+                {
+                    jumpWindupActive = true;
+                    jumpWindupTimer = jumpTakeoffDelay;
+                }
+                else
+                {
+                    LaunchVerticalJump(effectiveGravity);
+                }
+            }
+
+            if (jumpWindupActive)
+            {
+                jumpWindupTimer -= deltaTime;
+                // Launch once push-off finishes, or immediately if stepping off a ledge during push-off
+                if (jumpWindupTimer <= 0f || !groundedBeforeMove)
+                {
+                    jumpWindupActive = false;
+                    jumpWindupTimer = 0f;
+                    LaunchVerticalJump(effectiveGravity);
+                }
+            }
+
+            if (groundedBeforeMove && !jumpInFlight && verticalSpeed < 0f)
+                verticalSpeed = -2f;
 
             verticalSpeed += effectiveGravity * deltaTime;
 
@@ -342,7 +391,7 @@ namespace ThiefPlayer
             if (pickFruitAnimTimer > 0f)
             {
                 pickFruitAnimTimer = Mathf.Max(0f, pickFruitAnimTimer - deltaTime);
-                if (run || jump)
+                if (run || jump || jumpWindupActive || jumpInFlight)
                     pickFruitAnimTimer = 0f;
             }
 
@@ -357,10 +406,33 @@ namespace ThiefPlayer
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 1f - Mathf.Exp(-rotationSpeed * deltaTime));
             }
 
-            // Move
+            // Move (slightly dampen horizontal speed during the brief 0.09s push-off when standing/walking for natural weight)
             float speed = IsCrouching ? crouchSpeed : (run ? runSpeed : walkSpeed);
             Vector3 motion = (moveDirection * speed + Vector3.up * verticalSpeed) * deltaTime;
-            controller.Move(motion);
+            CollisionFlags moveFlags = controller.Move(motion);
+            if ((moveFlags & CollisionFlags.Above) != 0 && verticalSpeed > 0f)
+                verticalSpeed = 0f;
+
+            bool groundedAfterMove = controller.isGrounded;
+            if (groundedAfterMove)
+            {
+                if (!wasGrounded && (verticalSpeed < -3.5f || jumpInFlight))
+                    GameAudioManager.Play3D(GameSoundId.ThiefLand, transform.position);
+
+                // Landed from an active jump once descending (or if blocked right off the ground)
+                if (jumpInFlight && verticalSpeed <= 0.05f)
+                {
+                    jumpInFlight = false;
+                    jumpLandHoldTimer = hasMoveInput ? jumpLandHoldDuration * 0.6f : jumpLandHoldDuration;
+                }
+
+                airborneTimer = 0f;
+            }
+            else
+            {
+                airborneTimer += deltaTime;
+            }
+            wasGrounded = groundedAfterMove;
 
             Vector3 horizVel = controller.velocity;
             horizVel.y = 0f;
@@ -368,7 +440,7 @@ namespace ThiefPlayer
             IsMoving = currentSpeed > 0.1f;
             IsRunning = IsMoving && run;
 
-            if (IsMoving && controller.isGrounded && Time.time >= nextStepAudioTime)
+            if (IsMoving && groundedAfterMove && !jumpWindupActive && !jumpInFlight && Time.time >= nextStepAudioTime)
             {
                 if (IsCrouching)
                 {
@@ -390,13 +462,38 @@ namespace ThiefPlayer
             if (animationDriver != null)
             {
                 ThiefStateId animState = ThiefStateId.Idle;
-                bool airborne = !controller.isGrounded && verticalSpeed > 0.1f;
+                // Keep isJumping active continuously: takeoff push-off -> full ascent & descent -> landing knee compression
+                bool animJumping = jumpWindupActive
+                    || jumpInFlight
+                    || (!groundedAfterMove && airborneTimer > 0.10f)
+                    || jumpLandHoldTimer > 0f;
+
+                float expectedAirtime = 2f * Mathf.Sqrt(2f * Mathf.Max(0.25f, jumpHeight) / Mathf.Abs(effectiveGravity));
+                float totalJumpWindow = jumpTakeoffDelay + expectedAirtime + jumpLandHoldDuration;
+                float jumpAnimSpeed = Mathf.Clamp(ReferenceJumpClipActiveDuration / Mathf.Max(0.3f, totalJumpWindow), 0.75f, 1.45f);
+
                 // Keep PickFruit animation playing briefly even if player was slightly moving or crouching
-                bool holdPickAnim = pickFruitAnimTimer > 0.35f && !run && !airborne;
+                bool holdPickAnim = pickFruitAnimTimer > 0.35f && !run && !animJumping;
                 float animSpeed = holdPickAnim ? 0f : currentSpeed;
                 bool animCrouch = holdPickAnim ? false : IsCrouching;
-                animationDriver.Tick(animSpeed, IsRunning, animState, climbing: false, crouching: animCrouch, jumping: airborne, sitting: false);
+                animationDriver.Tick(
+                    animSpeed,
+                    IsRunning,
+                    animState,
+                    climbing: false,
+                    crouching: animCrouch,
+                    jumping: animJumping,
+                    sitting: false,
+                    jumpSpeed: jumpAnimSpeed);
             }
+        }
+
+        private void LaunchVerticalJump(float effectiveGravity)
+        {
+            jumpInFlight = true;
+            airborneTimer = 0f;
+            verticalSpeed = Mathf.Sqrt(Mathf.Max(0.1f, jumpHeight) * -2f * effectiveGravity);
+            GameAudioManager.Play3D(GameSoundId.ThiefJump, transform.position);
         }
 
         private void UpdateStamina(bool isSpending)
@@ -468,6 +565,7 @@ namespace ThiefPlayer
         private void EnterBushHide(ThiefHideSpot spot)
         {
             if (spot == null) return;
+            ResetJumpState();
             IsHiddenInBush = true;
             CurrentHideSpot = spot;
             IsMoving = false;
@@ -512,6 +610,7 @@ namespace ThiefPlayer
         {
             if (tree == null || !tree.TryReserveForPlayer(this)) return false;
 
+            ResetJumpState();
             CurrentClimbTree = tree;
             climbStartPos = tree.climbStartPoint.position;
             climbEndPos = tree.climbEndPoint.position;

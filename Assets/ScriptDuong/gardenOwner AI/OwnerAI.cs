@@ -30,6 +30,12 @@ namespace GardenOwnerAI
         [Header("Investigation Settings")]
         [Min(1f)] public float investigateDuration = 4f;
 
+        [Header("Dog Command Settings")]
+        [Tooltip("Interval (seconds) between AI random inspection commands sent to an idle summoned dog.")]
+        [Min(2f)] public float dogRandomCommandInterval = 5.5f;
+        [Min(3f)] public float dogRandomSearchMinRadius = 5f;
+        [Min(5f)] public float dogRandomSearchMaxRadius = 15f;
+
         [Header("Debug")]
         public bool logStateChanges = true;
         public bool drawGizmos = true;
@@ -44,6 +50,8 @@ namespace GardenOwnerAI
         private readonly Dictionary<OwnerStateId, OwnerState> states = new Dictionary<OwnerStateId, OwnerState>();
         private OwnerState currentState;
         private int currentWaypointIndex;
+        private float nextDogCommandTime;
+        private bool wasDogActiveForAI;
 
         private T Ensure<T>() where T : Component
         {
@@ -144,6 +152,92 @@ namespace GardenOwnerAI
             {
                 Motor.Stop();
             }
+
+            TickAIDogCommand();
+        }
+
+        private void TickAIDogCommand()
+        {
+            if (Owner == null) return;
+
+            bool hasDog = Owner.HasActiveDog;
+            if (!hasDog)
+            {
+                wasDogActiveForAI = false;
+                return;
+            }
+
+            GardenDog dog = Owner.ActiveDog;
+            if (dog == null) return;
+
+            // Right after summoning, wait briefly before issuing the first random inspect command if dog has no target
+            if (!wasDogActiveForAI)
+            {
+                wasDogActiveForAI = true;
+                nextDogCommandTime = Time.time + 0.6f;
+            }
+
+            // Only command the dog when it is not actively chasing a thief and not already moving to an inspection point
+            if (dog.Target != null || dog.HasPingCommand || Time.time < nextDogCommandTime)
+                return;
+
+            if (TryPickRandomDogInspectPoint(out Vector3 inspectPos))
+            {
+                Owner.TryCommandDog(inspectPos, showVisualPing: false);
+                nextDogCommandTime = Time.time + dogRandomCommandInterval;
+            }
+            else
+            {
+                nextDogCommandTime = Time.time + 1.5f;
+            }
+        }
+
+        private bool TryPickRandomDogInspectPoint(out Vector3 result)
+        {
+            result = transform.position;
+            AStarGrid grid = Owner.navigationGrid != null ? Owner.navigationGrid : FindFirstObjectByType<AStarGrid>();
+
+            float minR = Mathf.Max(2f, dogRandomSearchMinRadius);
+            float maxR = Mathf.Max(minR + 1f, dogRandomSearchMaxRadius);
+
+            // Try random points around the Owner first
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                float angle = Random.Range(0f, Mathf.PI * 2f);
+                float radius = Random.Range(minR, maxR);
+                Vector3 candidate = transform.position + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+
+                if (grid != null && grid.isActiveAndEnabled)
+                {
+                    if (grid.TryGetWalkablePosition(candidate, 3f, out Vector3 walkable))
+                    {
+                        result = walkable;
+                        return true;
+                    }
+                }
+                else
+                {
+                    result = candidate;
+                    return true;
+                }
+            }
+
+            // Fallback: pick a random mango tree in the orchard
+            List<MangoThiefAI.MangoTree> trees = new List<MangoThiefAI.MangoTree>(MangoThiefAI.MangoTree.ActiveTrees);
+            if (trees.Count > 0)
+            {
+                Vector3 treePos = trees[Random.Range(0, trees.Count)].HarvestPosition;
+                if (grid != null && grid.isActiveAndEnabled &&
+                    grid.TryGetWalkablePosition(treePos, 3f, out Vector3 walkableTree))
+                {
+                    result = walkableTree;
+                    return true;
+                }
+                result = treePos;
+                return true;
+            }
+
+            return false;
         }
 
         public void EnterState(OwnerStateId id)

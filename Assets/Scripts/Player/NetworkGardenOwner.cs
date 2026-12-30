@@ -16,7 +16,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [SerializeField, Min(0f)] private float placementDistance = 1.5f;
     [SerializeField, Min(1)] private int maxActiveTraps = 3;
     [SerializeField, Min(0f)] private float trapCooldown = 5f;
-    [SerializeField, Min(0f)] private float dogCooldown = 15f;
+    [SerializeField, Min(0f)] private float dogCooldown = 30f;
     [SerializeField, Min(0f)] private float slipperCooldown = 1f;
     [SerializeField, Min(0f)] private float throwSpeed = 18f;
     [SerializeField] private float throwUpSpeed = 3f;
@@ -26,6 +26,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [SerializeField, Range(0f, 2.5f)] private float trapPlaceDelay = 1.00f;
 
     [Networked] private NetworkObject ActiveDog { get; set; }
+    [Networked] private NetworkBool WasDogActive { get; set; }
     [Networked] private TickTimer TrapCooldownTimer { get; set; }
     [Networked] private TickTimer DogCooldownTimer { get; set; }
     [Networked] private TickTimer SlipperCooldownTimer { get; set; }
@@ -37,6 +38,8 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     [Networked] private float NetCarryBlend { get; set; }
     [Networked] private int NetPlaceTrapSeq { get; set; }
     [Networked] private int NetThrowSeq { get; set; }
+    [Networked] private int NetDogPingSeq { get; set; }
+    [Networked] private Vector3 NetDogPingPos { get; set; }
 
     private NetworkPlayerController playerController;
     private OnlineGarden.GardenPlayer gardenPlayer;
@@ -47,6 +50,7 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
     private Transform rightHandBone;
     private int lastPlaceTrapSeq;
     private int lastThrowSeq;
+    private int lastDogPingSeq;
     private bool hasMoveBlendParam;
     private bool hasCarryBlendParam;
     private bool hasIsCarryingParam;
@@ -88,9 +92,11 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         ResolveOwnerAnimator();
         lastPlaceTrapSeq = NetPlaceTrapSeq;
         lastThrowSeq = NetThrowSeq;
+        lastDogPingSeq = NetDogPingSeq;
 
         if (Object != null && Object.HasStateAuthority)
         {
+            WasDogActive = false;
             TrapCooldownTimer = default;
             DogCooldownTimer = default;
             SlipperCooldownTimer = default;
@@ -142,6 +148,21 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         if (!Object.HasStateAuthority || playerController.CurrentRole != NetworkPlayerTeam.OrchardOwner)
             return;
 
+        // Start the 30s dog cooldown ONLY AFTER the active dog has despawned.
+        bool dogActiveNow = IsDogActive;
+        if (WasDogActive && !dogActiveNow)
+        {
+            WasDogActive = false;
+            ActiveDog = default;
+            DogCooldownTimer = dogCooldown > 0f
+                ? TickTimer.CreateFromSeconds(Runner, dogCooldown)
+                : default;
+        }
+        else if (dogActiveNow)
+        {
+            WasDogActive = true;
+        }
+
         // Cancel pending trap/throw if owner is stunned, dead, or starts carrying a thief
         if (!gardenPlayer.CanMove || playerController.IsCarryingThiefForHUD)
         {
@@ -182,6 +203,8 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
             TrySpawnDog();
         if (pressed.IsSet(PlayerInputButton.GardenSlipper))
             TryStartSlipperThrow();
+        if (pressed.IsSet(PlayerInputButton.GardenDogPing))
+            TryCommandDog(input.DogPingPosition);
     }
 
     public override void Render()
@@ -222,6 +245,13 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
                 ownerAnimator.ResetTrigger(ThrowHash);
                 ownerAnimator.SetTrigger(ThrowHash);
             }
+        }
+
+        if (NetDogPingSeq != lastDogPingSeq)
+        {
+            lastDogPingSeq = NetDogPingSeq;
+            if (Object.HasInputAuthority)
+                DogPingVisual.Spawn(NetDogPingPos);
         }
     }
 
@@ -287,10 +317,27 @@ public sealed class NetworkGardenOwner : NetworkBehaviour
         ActiveDog = Runner.Spawn(dogPrefab, spawn + Vector3.up * 0.05f, transform.rotation);
         OnlineGarden.GardenDog dog = ActiveDog.GetComponent<OnlineGarden.GardenDog>();
         if (dog != null) dog.Initialize(gardenPlayer, navigationGrid);
-        DogCooldownTimer = dogCooldown > 0f
-            ? TickTimer.CreateFromSeconds(Runner, dogCooldown)
-            : default;
+        WasDogActive = true;
         GameAudioManager.Play3D(GameSoundId.OwnerDogSummon, spawn);
+    }
+
+    private void TryCommandDog(Vector3 worldPosition)
+    {
+        if (!IsDogActive) return;
+
+        OnlineGarden.GardenDog dog = ActiveDog.GetComponent<OnlineGarden.GardenDog>();
+        if (dog == null) return;
+
+        Vector3 targetPos = worldPosition;
+        if (navigationGrid != null && navigationGrid.isActiveAndEnabled &&
+            navigationGrid.TryGetWalkablePosition(worldPosition, 3.5f, out Vector3 walkable))
+        {
+            targetPos = walkable;
+        }
+
+        dog.CommandGoTo(targetPos);
+        NetDogPingPos = targetPos;
+        NetDogPingSeq++;
     }
 
     private void TryStartSlipperThrow()

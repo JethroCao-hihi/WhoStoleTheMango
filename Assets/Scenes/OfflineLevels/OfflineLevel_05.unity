@@ -11086,7 +11086,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   placementDistance: 1.5
   trapCooldown: 5
-  dogCooldown: 15
+  dogCooldown: 30
   slipperCooldown: 1
   throwSpeed: 18
   throwUpSpeed: 3

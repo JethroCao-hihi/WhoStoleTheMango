@@ -33,6 +33,14 @@ public class GardenDog : NetworkBehaviour
     [Tooltip("Brief cooldown after giving up a chase before locking onto a thief again.")]
     [Min(0f)] public float reengageCooldown = 1.5f;
 
+    [Header("Ping / Command Inspection")]
+    [Tooltip("Distance from the pinged position considered arrived.")]
+    [Min(0.4f)] public float pingArriveDistance = 1.4f;
+    [Tooltip("How long the dog inspects the pinged spot before returning to normal behavior.")]
+    [Min(0.5f)] public float pingInspectDuration = 2.5f;
+    [Tooltip("Leash multiplier allowed while running to an owner-pinged inspection spot.")]
+    [Min(1f)] public float pingLeashMultiplier = 1.75f;
+
     [Header("Combat (Balanced)")]
     [Min(0.1f)] public float attackRange = 1.6f;
     [Min(0.2f)] public float attackCooldown = 1.8f;
@@ -51,6 +59,8 @@ public class GardenDog : NetworkBehaviour
 
     public GardenPlayer Target { get; private set; }
     public bool IsReturningToOwner => isReturningToOwner;
+    public bool HasPingCommand => hasPingCommand;
+    public Vector3 PingTargetPosition => pingTargetPosition;
 
     private readonly List<Vector3> path = new List<Vector3>();
     private readonly List<GardenPlayer> candidates = new List<GardenPlayer>();
@@ -66,6 +76,10 @@ public class GardenDog : NetworkBehaviour
     private float despawnAt;
     private bool initialized;
     private bool isReturningToOwner;
+    private bool hasPingCommand;
+    private Vector3 pingTargetPosition;
+    private float pingArriveHoldUntil = -1f;
+    private float nextPingRepathTime;
     private float reengageBlockedUntil = -999f;
     private float previousYaw;
     private float localAnimSpeed;
@@ -182,6 +196,9 @@ public class GardenDog : NetworkBehaviour
         grid = navigationGrid;
         initialized = owner != null && grid != null;
         isReturningToOwner = false;
+        hasPingCommand = false;
+        pingArriveHoldUntil = -1f;
+        nextPingRepathTime = 0f;
         reengageBlockedUntil = -999f;
         Target = null;
         path.Clear();
@@ -195,6 +212,40 @@ public class GardenDog : NetworkBehaviour
         despawnAt = Time.time + lifetime;
         if (Object == null || !Object.IsValid)
             GameAudioManager.Play3D(GameSoundId.OwnerDogSummon, transform.position);
+    }
+
+    /// <summary>
+    /// Commands the dog to run to a pinged world position and inspect it.
+    /// If a thief is spotted along the way or at the spot, the dog will engage the thief.
+    /// </summary>
+    public void CommandGoTo(Vector3 worldPosition)
+    {
+        if (!initialized) return;
+
+        Vector3 destination = worldPosition;
+        if (grid != null && grid.isActiveAndEnabled &&
+            grid.TryGetWalkablePosition(worldPosition, 3.5f, out Vector3 walkable))
+        {
+            destination = walkable;
+        }
+
+        pingTargetPosition = destination;
+        hasPingCommand = true;
+        pingArriveHoldUntil = -1f;
+        isReturningToOwner = false;
+        reengageBlockedUntil = -999f;
+        Target = null;
+        path.Clear();
+        waypoint = 0;
+        nextPingRepathTime = 0f;
+
+        GameAudioManager.Play3D(GameSoundId.OwnerDogBark, transform.position, 0.85f);
+    }
+
+    public void ClearPingCommand()
+    {
+        hasPingCommand = false;
+        pingArriveHoldUntil = -1f;
     }
 
     private void Update()
@@ -212,10 +263,15 @@ public class GardenDog : NetworkBehaviour
         float dt = Mathf.Max(Time.deltaTime, 0.0001f);
         Vector3 ownerPos = owner.transform.position;
         float distFromOwner = HorizontalDistance(transform.position, ownerPos);
+        float effectiveLeash = hasPingCommand
+            ? Mathf.Max(maxDistanceFromOwner * pingLeashMultiplier, HorizontalDistance(ownerPos, pingTargetPosition) + 3f)
+            : maxDistanceFromOwner;
 
         // 1. Leash check: if dog chases too far away from the Garden Owner, turn back!
-        if (!isReturningToOwner && distFromOwner > maxDistanceFromOwner)
+        if (!isReturningToOwner && distFromOwner > effectiveLeash)
         {
+            hasPingCommand = false;
+            pingArriveHoldUntil = -1f;
             BeginReturnToOwner();
         }
 
@@ -251,9 +307,13 @@ public class GardenDog : NetworkBehaviour
 
             if (Target != null)
             {
+                // Spotted a thief while moving to / inspecting a pinged location -> engage thief!
+                hasPingCommand = false;
+                pingArriveHoldUntil = -1f;
+
                 bool invalid = !IsValidChaseTarget(Target);
                 bool outOfDetect = HorizontalDistance(Target.transform.position, transform.position) > detectionRadius * 1.15f;
-                bool targetTooFarFromOwner = HorizontalDistance(Target.transform.position, ownerPos) > maxDistanceFromOwner + 2f;
+                bool targetTooFarFromOwner = HorizontalDistance(Target.transform.position, ownerPos) > effectiveLeash + 2f;
 
                 if (invalid || outOfDetect || targetTooFarFromOwner)
                 {
@@ -287,6 +347,28 @@ public class GardenDog : NetworkBehaviour
                 direct.y = 0f;
                 if (direct.sqrMagnitude > attackRange * attackRange * 0.6f)
                     desiredMove = Vector3.ClampMagnitude(direct, moveSpeed * dt);
+            }
+        }
+        else if (Target == null && hasPingCommand)
+        {
+            float distToPing = HorizontalDistance(transform.position, pingTargetPosition);
+            if (distToPing > pingArriveDistance && pingArriveHoldUntil < 0f)
+            {
+                desiredMove = ComputePathMoveToward(pingTargetPosition, moveSpeed, dt, ref nextPingRepathTime, 0.5f, 0.35f);
+            }
+            else
+            {
+                if (pingArriveHoldUntil < 0f)
+                {
+                    pingArriveHoldUntil = Time.time + pingInspectDuration;
+                    path.Clear();
+                    waypoint = 0;
+                }
+                else if (Time.time >= pingArriveHoldUntil)
+                {
+                    hasPingCommand = false;
+                    pingArriveHoldUntil = -1f;
+                }
             }
         }
         else if (Target == null && distFromOwner > followOwnerDistance)
@@ -533,11 +615,14 @@ public class GardenDog : NetworkBehaviour
     {
         candidates.Clear();
         Vector3 ownerPos = owner != null ? owner.transform.position : transform.position;
+        float allowedLeash = hasPingCommand
+            ? Mathf.Max(maxDistanceFromOwner * pingLeashMultiplier, HorizontalDistance(ownerPos, pingTargetPosition) + 3f)
+            : maxDistanceFromOwner;
 
         foreach (GardenPlayer candidate in GardenPlayer.ActivePlayers)
         {
             if (!IsValidChaseTarget(candidate)) continue;
-            if (HorizontalDistance(candidate.transform.position, ownerPos) > maxDistanceFromOwner)
+            if (HorizontalDistance(candidate.transform.position, ownerPos) > allowedLeash)
                 continue;
             if ((candidate.transform.position - transform.position).sqrMagnitude <= detectionRadius * detectionRadius)
                 candidates.Add(candidate);

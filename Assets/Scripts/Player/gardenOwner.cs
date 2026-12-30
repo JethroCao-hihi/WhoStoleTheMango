@@ -32,7 +32,7 @@ public class gardenOwner : MonoBehaviour
     public LayerMask groundMask = ~0;
     [Min(0f)] public float placementDistance = 1.5f;
     [Min(0f)] public float trapCooldown = 5f;
-    [Min(0f)] public float dogCooldown = 15f;
+    [Min(0f)] public float dogCooldown = 30f;
     [Min(0f)] public float slipperCooldown = 1f;
     [Min(0f)] public float throwSpeed = 18f;
     public float throwUpSpeed = 3f;
@@ -44,6 +44,7 @@ public class gardenOwner : MonoBehaviour
     private CharacterController controller;
     private GardenPlayer player;
     private GardenDog activeDog;
+    private bool wasDogActive;
     private float verticalSpeed;
     private float nextTrapTime;
     private float nextDogTime;
@@ -67,9 +68,21 @@ public class gardenOwner : MonoBehaviour
 
     private void Update()
     {
+        bool dogAlive = activeDog != null;
+        if (wasDogActive && !dogAlive)
+        {
+            wasDogActive = false;
+            nextDogTime = Time.time + dogCooldown;
+        }
+        else if (dogAlive)
+        {
+            wasDogActive = true;
+        }
+
         // External controllers can call Move and the three Try... methods instead.
         if (!readKeyboardInput) return;
         Keyboard keyboard = Keyboard.current;
+        Mouse mouse = Mouse.current;
         Vector2 input = Vector2.zero;
         bool run = false;
         bool jump = false;
@@ -88,6 +101,29 @@ public class gardenOwner : MonoBehaviour
         if (keyboard.qKey.wasPressedThisFrame) TryPlaceTrap();
         if (keyboard.eKey.wasPressedThisFrame) TryCallDog();
         if (keyboard.rKey.wasPressedThisFrame) TryThrowSlipper();
+
+        if (mouse != null && mouse.middleButton.wasPressedThisFrame && activeDog != null)
+        {
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 screenPoint = Cursor.lockState == CursorLockMode.Locked
+                    ? new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f)
+                    : (Vector3)mouse.position.ReadValue();
+                Ray ray = cam.ScreenPointToRay(screenPoint);
+                if (Physics.Raycast(ray, out RaycastHit hit, 120f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    Vector3 targetPos = hit.point;
+                    if (navigationGrid != null && navigationGrid.isActiveAndEnabled &&
+                        navigationGrid.TryGetWalkablePosition(hit.point, 3.5f, out Vector3 walkable))
+                    {
+                        targetPos = walkable;
+                    }
+                    activeDog.CommandGoTo(targetPos);
+                    DogPingVisual.Spawn(targetPos);
+                }
+            }
+        }
     }
 
     public void Move(Vector2 input, bool run, bool jump)
@@ -156,7 +192,7 @@ public class gardenOwner : MonoBehaviour
         if (!navigationGrid.TryGetWalkablePosition(requestedPosition, 2f, out Vector3 spawn)) return false;
         activeDog = Instantiate(dogPrefab, spawn + Vector3.up * 0.05f, transform.rotation);
         activeDog.Initialize(player, navigationGrid);
-        nextDogTime = Time.time + dogCooldown;
+        wasDogActive = true;
         return true;
     }
 

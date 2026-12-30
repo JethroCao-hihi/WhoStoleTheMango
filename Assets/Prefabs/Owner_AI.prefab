@@ -218,7 +218,7 @@ MonoBehaviour:
   placementDistance: 1.5
   maxActiveTraps: 3
   trapCooldown: 5
-  dogCooldown: 15
+  dogCooldown: 30
   slipperCooldown: 1
   throwSpeed: 18
   throwUpSpeed: 3

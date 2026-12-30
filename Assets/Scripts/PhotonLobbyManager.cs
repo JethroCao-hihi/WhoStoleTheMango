@@ -313,6 +313,8 @@ namespace MangoHeist.Networking
         private bool pendingGardenTrap;
         private bool pendingGardenDog;
         private bool pendingGardenSlipper;
+        private bool pendingGardenDogPing;
+        private Vector3 pendingGardenDogPingPosition;
         private bool sprintHeld;
         private bool crouchHeld;
         private bool rescueHeld;
@@ -491,6 +493,14 @@ namespace MangoHeist.Networking
 #endif
                     }
 
+                    Mouse mouse = Mouse.current;
+                    if (mouse != null && mouse.middleButton.wasPressedThisFrame &&
+                        TryResolveDogPingPosition(mouse, out Vector3 pingWorldPos))
+                    {
+                        pendingGardenDogPing = true;
+                        pendingGardenDogPingPosition = pingWorldPos;
+                    }
+
                     bool kbSprint = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
                     bool kbCrouch = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
                     bool kbRescue = keyboard != null && keyboard.rKey.isPressed;
@@ -629,9 +639,28 @@ namespace MangoHeist.Networking
             pendingGardenTrap = false;
             pendingGardenDog = false;
             pendingGardenSlipper = false;
+            pendingGardenDogPing = false;
             sprintHeld = false;
             crouchHeld = false;
             rescueHeld = false;
+        }
+
+        private static bool TryResolveDogPingPosition(Mouse mouse, out Vector3 worldPosition)
+        {
+            worldPosition = Vector3.zero;
+            Camera cam = Camera.main;
+            if (cam == null) return false;
+
+            Vector3 screenPoint = Cursor.lockState == CursorLockMode.Locked
+                ? new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f)
+                : (Vector3)mouse.position.ReadValue();
+
+            Ray ray = cam.ScreenPointToRay(screenPoint);
+            if (!Physics.Raycast(ray, out RaycastHit hit, 120f, ~0, QueryTriggerInteraction.Ignore))
+                return false;
+
+            worldPosition = hit.point;
+            return true;
         }
 
         public void CreateRoom(string requestedCode)
@@ -3635,12 +3664,14 @@ namespace MangoHeist.Networking
             buttons.Set(PlayerInputButton.GardenTrap, pendingGardenTrap);
             buttons.Set(PlayerInputButton.GardenDog, pendingGardenDog);
             buttons.Set(PlayerInputButton.GardenSlipper, pendingGardenSlipper);
+            buttons.Set(PlayerInputButton.GardenDogPing, pendingGardenDogPing);
 
             input.Set(new NetworkPlayerInput
             {
                 Move = cachedMove,
                 Buttons = buttons,
-                CameraYaw = LocalPlayerCameraFollow.CurrentYaw
+                CameraYaw = LocalPlayerCameraFollow.CurrentYaw,
+                DogPingPosition = pendingGardenDogPingPosition
             });
 
             // Edge-triggered input remains queued until Fusion consumes an input tick.
@@ -3652,6 +3683,7 @@ namespace MangoHeist.Networking
             pendingGardenTrap = false;
             pendingGardenDog = false;
             pendingGardenSlipper = false;
+            pendingGardenDogPing = false;
         }
         public void OnInputMissing(NetworkRunner currentRunner, PlayerRef player, NetworkInput input) { }
         public void OnConnectRequest(NetworkRunner currentRunner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)

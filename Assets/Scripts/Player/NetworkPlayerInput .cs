@@ -18,7 +18,8 @@ public enum PlayerInputButton
 
     GardenTrap = 8,     // 1: Owner trap
     GardenDog = 9,      // 2: Owner dog
-    GardenSlipper = 10  // 3: Owner slipper
+    GardenSlipper = 10, // 3: Owner slipper
+    GardenDogPing = 11  // Middle Mouse: Ping location for dog to inspect
 }
 
 public struct NetworkPlayerInput : INetworkInput
@@ -26,4 +27,5 @@ public struct NetworkPlayerInput : INetworkInput
     public Vector2 Move;
     public NetworkButtons Buttons;
     public float CameraYaw;
+    public Vector3 DogPingPosition;
 }

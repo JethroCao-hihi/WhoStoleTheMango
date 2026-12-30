@@ -1,9 +1,12 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
-using MangoThiefAI;
 
+/// <summary>
+/// Offline Garden Owner coordinator (used by both Player and OwnerAI).
+/// Delegates skeletal animation to <see cref="OwnerAnimatorRig"/>, thief carry/tie to <see cref="OwnerCarrySystem"/>,
+/// and trap/dog/slipper abilities to <see cref="OwnerSkillSystem"/> while preserving all serialized fields and public API.
+/// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(CharacterController), typeof(GardenPlayer))]
 public class gardenOwner : MonoBehaviour
@@ -51,7 +54,7 @@ public class gardenOwner : MonoBehaviour
     [Min(0f)] public float placementDistance = 1.5f;
     [Min(1)] public int maxActiveTraps = 3;
     [Min(0f)] public float trapCooldown = 5f;
-    [Min(0f)] public float dogCooldown = 15f;
+    [Min(0f)] public float dogCooldown = 30f;
     [Min(0f)] public float slipperCooldown = 1f;
     [Min(0f)] public float throwSpeed = 18f;
     public float throwUpSpeed = 3f;
@@ -62,18 +65,22 @@ public class gardenOwner : MonoBehaviour
 
     public GardenPlayer Player => player;
     public float AttackCooldownRemaining => Mathf.Max(0f, nextAttackTime - Time.time);
-    public float TrapCooldownRemaining => Mathf.Max(0f, nextTrapTime - Time.time);
-    public float DogCooldownRemaining => Mathf.Max(0f, nextDogTime - Time.time);
-    public float SlipperCooldownRemaining => Mathf.Max(0f, nextSlipperTime - Time.time);
+    public float TrapCooldownRemaining => skills.TrapCooldownRemaining;
+    public float DogCooldownRemaining => skills.DogCooldownRemaining;
+    public float SlipperCooldownRemaining => skills.SlipperCooldownRemaining;
+    public bool HasActiveDog => skills.HasActiveDog;
+    public GardenDog ActiveDog => skills.ActiveDog;
     public bool IsAttacking => Time.time < attackVisualUntil;
-    public GardenPlayer CarriedThief { get; private set; }
-    public bool IsCarryingThief => CarriedThief != null;
+    public GardenPlayer CarriedThief => carrySystem.CarriedThief;
+    public bool IsCarryingThief => carrySystem.IsCarryingThief;
     public bool IsStunned => player != null && player.IsStunned;
+
+    private readonly OwnerAnimatorRig animRig = new OwnerAnimatorRig();
+    private readonly OwnerCarrySystem carrySystem = new OwnerCarrySystem();
+    private readonly OwnerSkillSystem skills = new OwnerSkillSystem();
 
     private CharacterController controller;
     private GardenPlayer player;
-    private GardenDog activeDog;
-    private readonly List<GardenTrap> placedTraps = new List<GardenTrap>();
     private const float ReferenceOwnerJumpClipDuration = 0.68f;
     private float verticalSpeed;
     private float airborneTimer;
@@ -86,142 +93,41 @@ public class gardenOwner : MonoBehaviour
     private float currentJumpAnimSpeed = 1f;
     private float nextAttackTime;
     private float attackVisualUntil;
-    private float nextTrapTime;
-    private float nextDogTime;
-    private float nextSlipperTime;
-
-    // Delayed action execution so trap & slipper spawn right at the animation's release/touch frame
-    private bool pendingTrapActive;
-    private float pendingTrapTimer;
-    private Vector3 pendingTrapPos;
-    private Quaternion pendingTrapRot;
-
-    private bool pendingThrowActive;
-    private float pendingThrowTimer;
-    private bool pendingThrowHasAimTarget;
-    private Vector3 pendingThrowAimTarget;
-    private bool hasAttackTrigger;
-    private bool hasAttackBool;
     private GameObject attackSwingVisual;
-    private static readonly int MoveBlendHash = Animator.StringToHash("MoveBlend");
-    private static readonly int CarryBlendHash = Animator.StringToHash("CarryBlend");
-    private static readonly int JumpSpeedHash = Animator.StringToHash("JumpSpeed");
-    private static readonly int AttackHash = Animator.StringToHash("Attack");
-    private static readonly int IsAttackHash = Animator.StringToHash("isAttack");
-    private static readonly int IsCarryingHash = Animator.StringToHash("isCarrying");
-    private static readonly int PlaceTrapHash = Animator.StringToHash("PlaceTrap");
-    private static readonly int TieThiefHash = Animator.StringToHash("TieThief");
-    private static readonly int ThrowHash = Animator.StringToHash("Throw");
-    private bool hasMoveBlendFloat;
-    private bool hasCarryBlendFloat;
-    private bool hasJumpSpeedFloat;
-    private bool hasCarryingBool;
-    private bool hasPlaceTrapTrigger;
-    private bool hasTieThiefTrigger;
-    private bool hasThrowTrigger;
-    private Transform leftShoulderBone;
-    private Transform rightShoulderBone;
-    private Transform leftHandBone;
-    private Transform rightHandBone;
-    private Transform rootPelvisBone;
-    private Vector3 rootPelvisRestLocalPos;
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
         controller.minMoveDistance = 0f;
         player = GetComponent<GardenPlayer>();
-        if (animator == null) animator = GetComponentInChildren<Animator>();
-        if (animator != null)
-        {
-            animator.applyRootMotion = false;
-            CacheAnimatorParameters();
-        }
-        CacheCarryBones();
+        animRig.Bind(transform, animator);
+        animator = animRig.Animator;
         if (movementCamera == null && Camera.main != null) movementCamera = Camera.main.transform;
-    }
-
-    private void CacheCarryBones()
-    {
-        if (animator != null && animator.isHuman)
-        {
-            rootPelvisBone = animator.GetBoneTransform(HumanBodyBones.Hips);
-            if (rootPelvisBone != null) rootPelvisRestLocalPos = rootPelvisBone.localPosition;
-            leftShoulderBone = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
-            rightShoulderBone = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-            leftHandBone = animator.GetBoneTransform(HumanBodyBones.LeftHand);
-            rightHandBone = animator.GetBoneTransform(HumanBodyBones.RightHand);
-            if (leftShoulderBone != null && rightShoulderBone != null) return;
-        }
-
-        Transform[] bones = GetComponentsInChildren<Transform>(true);
-        foreach (Transform b in bones)
-        {
-            string n = b.name;
-            if (rootPelvisBone == null && (n == "Bip001" || n == "mixamorig:Hips" || n == "Hips"))
-            {
-                rootPelvisBone = b;
-                rootPelvisRestLocalPos = b.localPosition;
-            }
-            if (leftShoulderBone == null && (n == "Bip001 L UpperArm" || n.EndsWith("LeftArm")))
-                leftShoulderBone = b;
-            else if (rightShoulderBone == null && (n == "Bip001 R UpperArm" || n.EndsWith("RightArm")))
-                rightShoulderBone = b;
-            else if (leftHandBone == null && (n == "Bip001 L Hand" || n.EndsWith("LeftHand")))
-                leftHandBone = b;
-            else if (rightHandBone == null && (n == "Bip001 R Hand" || n.EndsWith("RightHand")))
-                rightHandBone = b;
-        }
-    }
-
-    private void CacheAnimatorParameters()
-    {
-        hasMoveBlendFloat = false;
-        hasCarryBlendFloat = false;
-        hasJumpSpeedFloat = false;
-        hasAttackTrigger = false;
-        hasAttackBool = false;
-        hasCarryingBool = false;
-        hasPlaceTrapTrigger = false;
-        hasTieThiefTrigger = false;
-        hasThrowTrigger = false;
-        if (animator == null || animator.runtimeAnimatorController == null) return;
-        foreach (AnimatorControllerParameter param in animator.parameters)
-        {
-            if (param.nameHash == MoveBlendHash && param.type == AnimatorControllerParameterType.Float)
-                hasMoveBlendFloat = true;
-            if (param.nameHash == CarryBlendHash && param.type == AnimatorControllerParameterType.Float)
-                hasCarryBlendFloat = true;
-            if (param.nameHash == JumpSpeedHash && param.type == AnimatorControllerParameterType.Float)
-                hasJumpSpeedFloat = true;
-            if (param.nameHash == AttackHash && param.type == AnimatorControllerParameterType.Trigger)
-                hasAttackTrigger = true;
-            if (param.nameHash == IsAttackHash && param.type == AnimatorControllerParameterType.Bool)
-                hasAttackBool = true;
-            if (param.nameHash == IsCarryingHash && param.type == AnimatorControllerParameterType.Bool)
-                hasCarryingBool = true;
-            if (param.nameHash == PlaceTrapHash && param.type == AnimatorControllerParameterType.Trigger)
-                hasPlaceTrapTrigger = true;
-            if (param.nameHash == TieThiefHash && param.type == AnimatorControllerParameterType.Trigger)
-                hasTieThiefTrigger = true;
-            if (param.nameHash == ThrowHash && param.type == AnimatorControllerParameterType.Trigger)
-                hasThrowTrigger = true;
-        }
     }
 
     private void Update()
     {
+        skills.Tick(this, player, animRig, IsCarryingThief, Time.deltaTime);
         UpdateAttackVisual();
-        TickPendingActions(Time.deltaTime);
-        TickAnimatorBlend(Time.deltaTime);
+        animRig.TickBlend(targetMoveBlend, targetCarryBlend, IsCarryingThief, currentJumpAnimSpeed, Time.deltaTime);
 
-        // External controllers can call Move and the Try... methods instead.
         if (!readKeyboardInput) return;
+        HandleLocalPlayerInput();
+    }
+
+    private void LateUpdate()
+    {
+        carrySystem.UpdateCarriedTransform(this, animRig);
+    }
+
+    private void HandleLocalPlayerInput()
+    {
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
         Vector2 input = Vector2.zero;
         bool run = false;
         bool jump = false;
+
         if (keyboard != null)
         {
             input.x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1f : 0f)
@@ -235,12 +141,10 @@ public class gardenOwner : MonoBehaviour
         Move(input, run, jump);
         if (keyboard == null || !player.CanMove) return;
 
-        // Basic attack: Left Click or F
         bool attackPressed = keyboard.fKey.wasPressedThisFrame
             || (mouse != null && mouse.leftButton.wasPressedThisFrame);
         if (attackPressed) TryBasicAttack();
 
-        // Grab knocked-out thief or tie carried thief to a nearby tree: G
         if (keyboard.gKey.wasPressedThisFrame)
         {
             if (IsCarryingThief) TryTieCarriedThiefToTree();
@@ -250,74 +154,27 @@ public class gardenOwner : MonoBehaviour
         if (keyboard.qKey.wasPressedThisFrame) TryPlaceTrap();
         if (keyboard.eKey.wasPressedThisFrame) TryCallDog();
         if (keyboard.rKey.wasPressedThisFrame) TryThrowSlipper();
+
+        if (mouse != null && mouse.middleButton.wasPressedThisFrame && HasActiveDog)
+            TryPingDogFromMouse(mouse);
     }
 
-    private void LateUpdate()
+    private bool TryPingDogFromMouse(Mouse mouse)
     {
-        if (CarriedThief == null) return;
+        Camera cam = Camera.main;
+        if (cam == null) return false;
 
-        if (!CarriedThief.IsCarried || CarriedThief.Carrier != this)
-        {
-            CarriedThief = null;
-            return;
-        }
+        Vector3 screenPoint = Cursor.lockState == CursorLockMode.Locked
+            ? new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f)
+            : (Vector3)mouse.position.ReadValue();
 
-        // Keep CarryWalk in place horizontally so root-motion clips (e.g. Walking (1).fbx)
-        // do not drift forward ahead of the CharacterController and snap back on loop.
-        if (rootPelvisBone != null)
-        {
-            Vector3 p = rootPelvisBone.localPosition;
-            rootPelvisBone.localPosition = new Vector3(rootPelvisRestLocalPos.x, p.y, rootPelvisRestLocalPos.z);
-        }
+        Ray ray = cam.ScreenPointToRay(screenPoint);
+        if (!Physics.Raycast(ray, out RaycastHit hit, 120f, ~0, QueryTriggerInteraction.Ignore))
+            return false;
 
-        if (carryPoint != null)
-        {
-            CarriedThief.transform.SetPositionAndRotation(carryPoint.position, carryPoint.rotation);
-            return;
-        }
-
-        // Derive the actual animated upper-body facing direction from the rig bones
-        // so the carried thief rotates smoothly along with both root rotation and skeletal turn animations.
-        Vector3 carryForward = transform.forward;
-        if (leftShoulderBone != null && rightShoulderBone != null)
-        {
-            Vector3 shoulderRight = rightShoulderBone.position - leftShoulderBone.position;
-            shoulderRight.y = 0f;
-            if (shoulderRight.sqrMagnitude > 0.001f)
-            {
-                carryForward = Vector3.Cross(shoulderRight.normalized, Vector3.up).normalized;
-            }
-        }
-        carryForward.y = 0f;
-        if (carryForward.sqrMagnitude < 0.001f) carryForward = transform.forward;
-        carryForward.Normalize();
-
-        Vector3 holdPos;
-        if (leftHandBone != null && rightHandBone != null)
-        {
-            holdPos = (leftHandBone.position + rightHandBone.position) * 0.5f
-                + carryForward * 0.08f + Vector3.up * 0.08f;
-        }
-        else
-        {
-            holdPos = transform.position + carryForward * 0.55f + Vector3.up * 1.05f;
-        }
-
-        // Rest the carried thief HORIZONTALLY across the owner's two arms (left-to-right perpendicular to carryForward):
-        // Thief's spine (+Y) runs sideways along carryRight, chest/face (+Z) faces up & slightly toward the owner.
-        Vector3 carryRight = Vector3.Cross(Vector3.up, carryForward).normalized;
-        Vector3 bodyUp = carryRight;
-        Vector3 bodyForward = (Vector3.up - carryForward * 0.28f).normalized;
-        Quaternion carryRot = Quaternion.LookRotation(bodyForward, bodyUp);
-
-        // Offset from thief's feet pivot by half body height so their waist rests dead-center in the owner's hands.
-        CarriedThief.transform.SetPositionAndRotation(holdPos - bodyUp * 0.68f, carryRot);
+        return TryCommandDog(hit.point, showVisualPing: true);
     }
 
-    /// <summary>
-    /// Moves the garden owner in world space coordinates. Useful for AI controllers.
-    /// Converts worldDirection to camera-relative input before calling Move.
-    /// </summary>
     public void MoveWorld(Vector3 worldDirection, bool run, bool jump = false)
     {
         if (controller == null) controller = GetComponent<CharacterController>();
@@ -333,10 +190,6 @@ public class gardenOwner : MonoBehaviour
         Move(input, run, jump);
     }
 
-    /// <summary>
-    /// Stops all movement and resets walking/running animations.
-    /// Safe to call at any time (including OnDisable or before CharacterController is active).
-    /// </summary>
     public void Stop()
     {
         verticalSpeed = 0f;
@@ -350,7 +203,7 @@ public class gardenOwner : MonoBehaviour
         isRun = false;
         targetMoveBlend = 0f;
         targetCarryBlend = 0f;
-        UpdateAnimator();
+        animRig.ApplyStateBools(isJumping, isWalk, isRun, IsAttacking, IsCarryingThief, currentJumpAnimSpeed);
     }
 
     public void Move(Vector2 input, bool run, bool jump)
@@ -412,8 +265,7 @@ public class gardenOwner : MonoBehaviour
                 1f - Mathf.Exp(-rotationSpeed * deltaTime));
 
         float speed = (run ? runSpeed : walkSpeed) * (IsCarryingThief ? carrySpeedMultiplier : 1f);
-        CollisionFlags flags = controller.Move((direction * speed
-            + Vector3.up * verticalSpeed) * deltaTime);
+        CollisionFlags flags = controller.Move((direction * speed + Vector3.up * verticalSpeed) * deltaTime);
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
         bool groundedAfterMove = controller.isGrounded;
@@ -443,7 +295,7 @@ public class gardenOwner : MonoBehaviour
         isRun = moving && run && !isJumping;
         targetMoveBlend = (!moving || isJumping) ? 0f : (run ? 1f : 0.5f);
         targetCarryBlend = (IsCarryingThief && moving) ? 1f : 0f;
-        UpdateAnimator();
+        animRig.ApplyStateBools(isJumping, isWalk, isRun, IsAttacking, IsCarryingThief, currentJumpAnimSpeed);
     }
 
     private void LaunchOwnerJump(float effectiveGravity)
@@ -453,44 +305,13 @@ public class gardenOwner : MonoBehaviour
         verticalSpeed = Mathf.Sqrt(Mathf.Max(0.1f, jumpHeight) * -2f * effectiveGravity);
     }
 
-    private void TickAnimatorBlend(float dt)
-    {
-        if (animator == null || animator.runtimeAnimatorController == null) return;
-        if (hasMoveBlendFloat)
-            animator.SetFloat(MoveBlendHash, targetMoveBlend, 0.08f, dt);
-        if (hasCarryBlendFloat)
-            animator.SetFloat(CarryBlendHash, IsCarryingThief ? targetCarryBlend : 0f, 0.10f, dt);
-        if (hasJumpSpeedFloat)
-            animator.SetFloat(JumpSpeedHash, currentJumpAnimSpeed);
-    }
-
-    private void UpdateAnimator()
-    {
-        if (animator == null || animator.runtimeAnimatorController == null) return;
-        animator.SetBool("isJumping", isJumping);
-        animator.SetBool("isWalk", isWalk);
-        animator.SetBool("isRun", isRun);
-        if (hasAttackBool) animator.SetBool(IsAttackHash, IsAttacking);
-        if (hasCarryingBool) animator.SetBool(IsCarryingHash, IsCarryingThief);
-        if (hasJumpSpeedFloat) animator.SetFloat(JumpSpeedHash, currentJumpAnimSpeed);
-    }
-
-    /// <summary>
-    /// Performs a melee basic attack in front of the owner with a cooldown.
-    /// Damages and can knock out thieves within attackRange and attackArc.
-    /// </summary>
     public bool TryBasicAttack()
     {
         if (!player.CanMove || IsCarryingThief || Time.time < nextAttackTime) return false;
 
         nextAttackTime = Time.time + attackCooldown;
         attackVisualUntil = Time.time + 0.25f;
-
-        if (animator != null && animator.runtimeAnimatorController != null && hasAttackTrigger)
-        {
-            animator.ResetTrigger(AttackHash);
-            animator.SetTrigger(AttackHash);
-        }
+        animRig.TriggerAttack();
 
         ShowAttackSwingVisual();
         onBasicAttack.Invoke();
@@ -529,349 +350,38 @@ public class gardenOwner : MonoBehaviour
         return true;
     }
 
-    /// <summary>Picks up a nearby knocked-out thief so the owner can carry them to a tree.</summary>
-    public bool TryPickupKnockedOutThief(GardenPlayer specificTarget = null)
-    {
-        if (!player.CanMove || IsCarryingThief) return false;
+    public bool TryPickupKnockedOutThief(GardenPlayer specificTarget = null) =>
+        carrySystem.TryPickup(this, player, specificTarget);
 
-        GardenPlayer chosen = null;
-        if (specificTarget != null)
-        {
-            if (specificTarget.CanBeCapturedBy(player)
-                && Vector3.Distance(transform.position, specificTarget.transform.position) <= pickupRange)
-            {
-                chosen = specificTarget;
-            }
-        }
-        else
-        {
-            float bestDist = pickupRange;
-            foreach (GardenPlayer candidate in GardenPlayer.ActivePlayers)
-            {
-                if (candidate == null || !candidate.CanBeCapturedBy(player)) continue;
-                float dist = Vector3.Distance(transform.position, candidate.transform.position);
-                if (dist <= bestDist)
-                {
-                    bestDist = dist;
-                    chosen = candidate;
-                }
-            }
-        }
+    public bool TryTieCarriedThiefToTree(Transform specificTree = null) =>
+        carrySystem.TryTieToTree(this, player, animRig, specificTree);
 
-        if (chosen == null) return false;
-        if (!chosen.BeginCarry(this)) return false;
+    public bool TryFindNearestTieTree(Vector3 fromPosition, out Transform treeTransform, out Vector3 approachPosition) =>
+        carrySystem.TryFindNearestTieTree(fromPosition, out treeTransform, out approachPosition);
 
-        CarriedThief = chosen;
-        return true;
-    }
-
-    /// <summary>Ties the currently carried thief to the nearest valid tree within tieToTreeRange.</summary>
-    public bool TryTieCarriedThiefToTree(Transform specificTree = null)
-    {
-        if (!player.CanMove || !IsCarryingThief) return false;
-
-        Transform treeTransform = specificTree;
-        if (treeTransform != null)
-        {
-            Vector3 flatDelta = transform.position - treeTransform.position;
-            flatDelta.y = 0f;
-            if (flatDelta.magnitude > tieToTreeRange)
-                return false;
-        }
-        else
-        {
-            if (!TryFindNearestTieTree(transform.position, out treeTransform, out _))
-                return false;
-            Vector3 flatDelta = transform.position - treeTransform.position;
-            flatDelta.y = 0f;
-            if (flatDelta.magnitude > tieToTreeRange)
-                return false;
-        }
-
-        Vector3 outDir = transform.position - treeTransform.position;
-        outDir.y = 0f;
-        if (outDir.sqrMagnitude < 0.001f) outDir = Vector3.forward;
-        outDir.Normalize();
-
-        // Keep thief snug against the tree trunk even if older prefabs still serialized a larger offset
-        float effectiveTieDist = Mathf.Clamp(tieDistanceFromTrunk, 0.32f, 0.50f);
-        Vector3 tiePosition = treeTransform.position + outDir * effectiveTieDist;
-        if (Physics.Raycast(tiePosition + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 5f, groundMask, QueryTriggerInteraction.Ignore))
-        {
-            tiePosition.y = hit.point.y;
-        }
-        else
-        {
-            tiePosition.y = transform.position.y;
-        }
-
-        GardenPlayer thief = CarriedThief;
-        if (!thief.TieToTree(treeTransform, tiePosition, outDir)) return false;
-
-        if (animator != null && animator.runtimeAnimatorController != null && hasTieThiefTrigger)
-        {
-            animator.ResetTrigger(TieThiefHash);
-            animator.SetTrigger(TieThiefHash);
-        }
-
-        CarriedThief = null;
-        return true;
-    }
-
-    /// <summary>Finds the nearest MangoTree or ClimbableTree that can be used to tie a thief.</summary>
-    public bool TryFindNearestTieTree(Vector3 fromPosition, out Transform treeTransform, out Vector3 approachPosition)
-    {
-        treeTransform = null;
-        approachPosition = fromPosition;
-        float bestDistSqr = float.PositiveInfinity;
-
-        foreach (MangoThiefAI.MangoTree tree in MangoThiefAI.MangoTree.ActiveTrees)
-        {
-            if (tree == null || !tree.isActiveAndEnabled) continue;
-            float distSqr = (tree.transform.position - fromPosition).sqrMagnitude;
-            if (distSqr < bestDistSqr)
-            {
-                bestDistSqr = distSqr;
-                treeTransform = tree.transform;
-                approachPosition = tree.HarvestPosition;
-            }
-        }
-
-        foreach (ClimbableTree tree in ClimbableTree.ActiveTrees)
-        {
-            if (tree == null || !tree.isActiveAndEnabled) continue;
-            float distSqr = (tree.transform.position - fromPosition).sqrMagnitude;
-            if (distSqr < bestDistSqr)
-            {
-                bestDistSqr = distSqr;
-                treeTransform = tree.transform;
-                approachPosition = tree.climbStartPoint != null ? tree.climbStartPoint.position : tree.transform.position;
-            }
-        }
-
-        return treeTransform != null;
-    }
-
-    /// <summary>Called when the carried thief wakes up/breaks free from the owner.</summary>
     public void OnCarriedThiefEscaped(GardenPlayer thief, float stunDuration)
     {
-        if (CarriedThief == thief) CarriedThief = null;
+        carrySystem.ClearIfMatches(thief);
         Stop();
         if (stunDuration > 0f && player != null)
-        {
             player.Stun(stunDuration);
-        }
     }
 
-    /// <summary>Drops the currently carried thief without tying them.</summary>
     public void DropCarriedThief(bool stunOwner, float stunDuration)
     {
-        if (CarriedThief != null) CarriedThief = null;
+        carrySystem.Clear();
         if (stunOwner && stunDuration > 0f && player != null)
             player.Stun(stunDuration);
     }
 
-    private void CancelPendingActions()
-    {
-        pendingTrapActive = false;
-        pendingTrapTimer = 0f;
-        pendingThrowActive = false;
-        pendingThrowTimer = 0f;
-    }
-
-    private void TickPendingActions(float dt)
-    {
-        if (player == null || !player.IsAlive || !player.CanMove || IsCarryingThief)
-        {
-            CancelPendingActions();
-            return;
-        }
-
-        if (pendingTrapActive)
-        {
-            pendingTrapTimer -= dt;
-            if (pendingTrapTimer <= 0f)
-            {
-                pendingTrapActive = false;
-                SpawnPendingTrapNow();
-            }
-        }
-
-        if (pendingThrowActive)
-        {
-            pendingThrowTimer -= dt;
-            if (pendingThrowTimer <= 0f)
-            {
-                pendingThrowActive = false;
-                SpawnPendingSlipperNow();
-            }
-        }
-    }
-
-    public bool TryPlaceTrap()
-    {
-        if (!player.CanMove || IsCarryingThief || trapPrefab == null || pendingTrapActive || Time.time < nextTrapTime) return false;
-        Vector3 origin = transform.position + transform.forward * placementDistance + Vector3.up * 2f;
-        if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 5f, groundMask,
-            QueryTriggerInteraction.Ignore)) return false;
-
-        pendingTrapPos = hit.point + hit.normal * 0.03f;
-        pendingTrapRot = Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation;
-        nextTrapTime = Time.time + Mathf.Max(trapCooldown, trapPlaceDelay + 0.1f);
-
-        if (animator != null && animator.runtimeAnimatorController != null && hasPlaceTrapTrigger)
-        {
-            animator.ResetTrigger(PlaceTrapHash);
-            animator.SetTrigger(PlaceTrapHash);
-        }
-
-        if (trapPlaceDelay > 0.02f)
-        {
-            pendingTrapActive = true;
-            pendingTrapTimer = trapPlaceDelay;
-        }
-        else
-        {
-            SpawnPendingTrapNow();
-        }
-        return true;
-    }
-
-    private void SpawnPendingTrapNow()
-    {
-        if (trapPrefab == null || player == null || !player.IsAlive) return;
-
-        // Re-sample ground directly in front of Owner at the exact ground-touch moment
-        Vector3 origin = transform.position + transform.forward * placementDistance + Vector3.up * 2f;
-        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 5f, groundMask, QueryTriggerInteraction.Ignore))
-        {
-            pendingTrapPos = hit.point + hit.normal * 0.03f;
-            pendingTrapRot = Quaternion.FromToRotation(Vector3.up, hit.normal) * transform.rotation;
-        }
-
-        placedTraps.RemoveAll(t => t == null);
-        int trapLimit = Mathf.Max(1, maxActiveTraps);
-        while (placedTraps.Count >= trapLimit)
-        {
-            GardenTrap oldest = placedTraps[0];
-            placedTraps.RemoveAt(0);
-            if (oldest != null) Destroy(oldest.gameObject);
-        }
-
-        GardenTrap trap = Instantiate(trapPrefab, pendingTrapPos, pendingTrapRot);
-        trap.Initialize(player);
-        placedTraps.Add(trap);
-    }
-
-    public bool TryCallDog()
-    {
-        if (!player.CanMove || IsCarryingThief || dogPrefab == null || activeDog != null || Time.time < nextDogTime)
-            return false;
-        if (navigationGrid == null) navigationGrid = FindFirstObjectByType<AStarGrid>();
-        if (navigationGrid == null || !navigationGrid.isActiveAndEnabled) return false;
-        Vector3 requestedPosition = transform.position + transform.forward * placementDistance;
-        if (!navigationGrid.TryGetWalkablePosition(requestedPosition, 2f, out Vector3 spawn)) return false;
-        activeDog = Instantiate(dogPrefab, spawn + Vector3.up * 0.05f, transform.rotation);
-        activeDog.Initialize(player, navigationGrid);
-        GameAudioManager.Play3D(GameSoundId.OwnerDogSummon, transform.position);
-        nextDogTime = Time.time + dogCooldown;
-        return true;
-    }
-
-    private Vector3 ResolveThrowOrigin()
-    {
-        if (throwPoint != null) return throwPoint.position;
-        if (rightHandBone != null) return rightHandBone.position + transform.forward * 0.15f;
-        return transform.position + Vector3.up * 1.35f + transform.forward * 0.4f;
-    }
-
-    public bool TryThrowSlipper()
-    {
-        return BeginSlipperThrow(hasAimTarget: false, aimTargetWorldPos: Vector3.zero);
-    }
-
-    /// <summary>Throws a slipper with ballistic arc aimed toward targetWorldPosition (used by OwnerAI).</summary>
-    public bool TryThrowSlipperAt(Vector3 targetWorldPosition)
-    {
-        return BeginSlipperThrow(hasAimTarget: true, aimTargetWorldPos: targetWorldPosition);
-    }
-
-    private bool BeginSlipperThrow(bool hasAimTarget, Vector3 aimTargetWorldPos)
-    {
-        if (!player.CanMove || IsCarryingThief || slipperPrefab == null || pendingThrowActive || Time.time < nextSlipperTime)
-            return false;
-
-        pendingThrowHasAimTarget = hasAimTarget;
-        pendingThrowAimTarget = aimTargetWorldPos;
-        nextSlipperTime = Time.time + Mathf.Max(slipperCooldown, throwReleaseDelay + 0.1f);
-
-        if (animator != null && animator.runtimeAnimatorController != null)
-        {
-            if (hasThrowTrigger)
-            {
-                animator.ResetTrigger(ThrowHash);
-                animator.SetTrigger(ThrowHash);
-            }
-            else if (hasAttackTrigger)
-            {
-                animator.ResetTrigger(AttackHash);
-                animator.SetTrigger(AttackHash);
-            }
-        }
-
-        if (throwReleaseDelay > 0.02f)
-        {
-            pendingThrowActive = true;
-            pendingThrowTimer = throwReleaseDelay;
-        }
-        else
-        {
-            SpawnPendingSlipperNow();
-        }
-        return true;
-    }
-
-    private void SpawnPendingSlipperNow()
-    {
-        if (slipperPrefab == null || player == null || !player.IsAlive) return;
-
-        Vector3 origin = ResolveThrowOrigin();
-        Vector3 velocity;
-
-        if (pendingThrowHasAimTarget)
-        {
-            Vector3 aimPoint = pendingThrowAimTarget + Vector3.up * 1.0f;
-            Vector3 toTarget = aimPoint - origin;
-            Vector3 horizontal = new Vector3(toTarget.x, 0f, toTarget.z);
-            float horizDist = horizontal.magnitude;
-
-            if (horizDist < 0.25f)
-            {
-                velocity = transform.forward * throwSpeed + Vector3.up * throwUpSpeed;
-            }
-            else
-            {
-                float safeSpeed = Mathf.Max(4f, throwSpeed);
-                float flightTime = Mathf.Clamp(horizDist / safeSpeed, 0.12f, 1.35f);
-                float gravityMag = Mathf.Abs(Physics.gravity.y);
-                float vy = (toTarget.y + 0.5f * gravityMag * flightTime * flightTime) / flightTime;
-                vy = Mathf.Clamp(vy, -2f, Mathf.Max(throwUpSpeed * 2.2f, 8f));
-                velocity = horizontal.normalized * (horizDist / flightTime) + Vector3.up * vy;
-            }
-        }
-        else
-        {
-            velocity = transform.forward * throwSpeed + Vector3.up * throwUpSpeed;
-        }
-
-        Vector3 flatDir = new Vector3(velocity.x, 0f, velocity.z);
-        Quaternion spawnRot = flatDir.sqrMagnitude > 0.001f
-            ? Quaternion.LookRotation(flatDir.normalized, Vector3.up)
-            : transform.rotation;
-
-        SlipperProjectile slipper = Instantiate(slipperPrefab, origin, spawnRot);
-        slipper.Initialize(player, velocity);
-    }
+    public bool TryPlaceTrap() => skills.TryPlaceTrap(this, player, animRig, IsCarryingThief);
+    public bool TryCallDog() => skills.TryCallDog(this, player, IsCarryingThief);
+    public bool TryCommandDog(Vector3 worldPosition, bool showVisualPing = false) =>
+        skills.TryCommandDog(this, worldPosition, showVisualPing);
+    public bool TryThrowSlipper() =>
+        skills.TryThrowSlipper(this, player, animRig, IsCarryingThief, hasAimTarget: false, Vector3.zero);
+    public bool TryThrowSlipperAt(Vector3 targetWorldPosition) =>
+        skills.TryThrowSlipper(this, player, animRig, IsCarryingThief, hasAimTarget: true, targetWorldPosition);
 
     private void ShowAttackSwingVisual()
     {
@@ -885,8 +395,7 @@ public class gardenOwner : MonoBehaviour
             Collider col = attackSwingVisual.GetComponent<Collider>();
             if (col != null) Destroy(col);
             Renderer rend = attackSwingVisual.GetComponent<Renderer>();
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (rend != null && shader != null)
             {
                 Material mat = new Material(shader);
@@ -915,11 +424,11 @@ public class gardenOwner : MonoBehaviour
 
     private void OnDisable()
     {
-        CancelPendingActions();
+        skills.CancelPendingActions();
         isJumping = isWalk = isRun = false;
         verticalSpeed = 0f;
         if (attackSwingVisual != null) attackSwingVisual.SetActive(false);
-        UpdateAnimator();
+        animRig.ApplyStateBools(isJumping, isWalk, isRun, IsAttacking, IsCarryingThief, currentJumpAnimSpeed);
     }
 
     private void OnDrawGizmosSelected()

@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4e1b1159ebc50c48b894976d334c0ba, type: 3}
+  m_Name: UIPanelTransitionConfig
+  m_EditorClassIdentifier: Assembly-CSharp::MangoHeist.UI.UIPanelTransitionConfig
+  showDuration: 0.22
+  hideDuration: 0.16
+  hiddenScale: 0.92
+  showOvershoot: 1.15
+  slideOffset: {x: 0, y: -28}
+  backdropAlpha: 0.52

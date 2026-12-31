@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3159916557081639659}
-  - component: {fileID: 3142762437718332592}
   - component: {fileID: 4664916086183741480}
   - component: {fileID: 3354894765787462582}
   m_Layer: 0
@@ -35,28 +34,6 @@ Transform:
   - {fileID: 8243187479705277579}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!95 &3142762437718332592
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1137322634931214261}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: 979c404d58ec35b419c3824ac37e5939, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
 --- !u!143 &4664916086183741480
 CharacterController:
   m_ObjectHideFlags: 0
@@ -80,7 +57,7 @@ CharacterController:
   m_SlopeLimit: 45
   m_StepOffset: 0.3
   m_SkinWidth: 0.08
-  m_MinMoveDistance: 0.001
+  m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0.25, z: 0}
 --- !u!114 &3354894765787462582
 MonoBehaviour:
@@ -94,16 +71,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cedf544af0dc8e441824367893095c57, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GardenDog
-  moveSpeed: 5
-  detectionRadius: 25
-  repathInterval: 0.5
-  lifetime: 20
-  attackRange: 1.6
-  attackCooldown: 1
-  damage: 10
-  rotationSpeed: 12
+  moveSpeed: 4.8
+  walkSpeedMultiplier: 0.58
+  returnSpeedMultiplier: 0.85
+  detectionRadius: 16
+  repathInterval: 0.45
+  lifetime: 22
+  rotationSpeed: 10
   gravity: -25
-  animator: {fileID: 3142762437718332592}
+  maxDistanceFromOwner: 16
+  returnStopDistance: 2.6
+  followOwnerDistance: 4.5
+  reengageCooldown: 1.5
+  persistentGuard: 0
+  patrolPoints: []
+  patrolLeashRadius: 22
+  attackRange: 1.6
+  attackCooldown: 1.8
+  damage: 12
+  animator: {fileID: 5914261981730752134}
+  speedDampTime: 0.12
+  turnDampTime: 0.14
+  maxTurnRateDegrees: 150
 --- !u!1001 &8498035399409185632
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -223,6 +212,10 @@ PrefabInstance:
     - target: {fileID: -7920185719804794611, guid: a6149f04780115a48b6bad836a1fe25b, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0.00006494992
+      objectReference: {fileID: 0}
+    - target: {fileID: -7874289739142276283, guid: a6149f04780115a48b6bad836a1fe25b, type: 3}
+      propertyPath: m_UpdateWhenOffscreen
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: -7874289739142276283, guid: a6149f04780115a48b6bad836a1fe25b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'

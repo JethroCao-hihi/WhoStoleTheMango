@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91e3215c4a98ef14ebcb2f1fd38042e4, type: 3}
+  m_Name: UIButtonJuiceConfig
+  m_EditorClassIdentifier: Assembly-CSharp::MangoHeist.UI.UIButtonJuiceConfig
+  hoverScale: 1.06
+  pressScale: 0.92
+  pressSquashX: 1.045
+  pressSquashY: 0.915
+  pressOffsetY: -3.5
+  enableTouchRipple: 1
+  hoverDuration: 0.14
+  pressDuration: 0.065
+  releaseDuration: 0.21
+  exitDuration: 0.14
+  hoverOvershoot: 1.35
+  releaseOvershoot: 2.2
+  normalTint: {r: 1, g: 1, b: 1, a: 1}
+  hoverTint: {r: 1.07, g: 1.07, b: 1.07, a: 1}
+  pressTint: {r: 0.88, g: 0.88, b: 0.88, a: 1}
+  disabledTint: {r: 0.66, g: 0.64, b: 0.62, a: 0.72}

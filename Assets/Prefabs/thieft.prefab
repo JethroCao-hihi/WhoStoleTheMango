@@ -1,0 +1,312 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &5971488897616365653
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 22.47
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.71
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 8.33
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      propertyPath: m_Name
+      value: thieft
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6815262929513201163}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3679687618752206467}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4837891418455752469}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6219735998586855528}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3901241802509218041}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4355317496404094006}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2903269979361911265}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5456511990715461091}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2023711170999444444}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 231147666324924451}
+  m_SourcePrefab: {fileID: 100100000, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+--- !u!1 &6782302645874980100 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: ec2090697bca2c645bf7b9746f44905e, type: 3}
+  m_PrefabInstance: {fileID: 5971488897616365653}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6815262929513201163
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 809a1594827a67f47810a121b52d128c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GardenPlayer
+  maxHealth: 100
+  onDamaged:
+    m_PersistentCalls:
+      m_Calls: []
+  onDied:
+    m_PersistentCalls:
+      m_Calls: []
+  onRooted:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!143 &3679687618752206467
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 2
+  m_Radius: 0.5
+  m_SlopeLimit: 45
+  m_StepOffset: 0.3
+  m_SkinWidth: 0.08
+  m_MinMoveDistance: 0.001
+  m_Center: {x: 0, y: 1, z: 0}
+--- !u!114 &4837891418455752469
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eec11576e9cbba54a8d0c8ef701dab91, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefMotor
+  navigationGrid: {fileID: 0}
+  destinationSampleRadius: 1
+  stoppingDistance: 0.18
+  waypointTolerance: 0.08
+  repathInterval: 0.8
+  walkSpeed: 2.5
+  runSpeed: 5
+  rotationSpeed: 12
+  gravity: -25
+  stuckTimeout: 1.5
+  progressDistance: 0.15
+  maxStuckRepaths: 2
+  drawGizmos: 1
+--- !u!114 &6219735998586855528
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed853bc0e4c20f04288a520aafbcbf90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefAnimationDriver
+  animator: {fileID: 231147666324924451}
+  movingThreshold: 0.05
+--- !u!114 &3901241802509218041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fceb1229e2a47bab03ab16001f00e8c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefPerception
+  scanInterval: 0.2
+  sightRadius: 18
+  fieldOfView: 220
+  hearingRadius: 8
+  cautionRadius: 11
+  ownerSightRadius: 16
+  ownerFieldOfView: 100
+  detectionDelay: 0.7
+  immediateDetectionRange: 2
+  dangerMemory: 5
+  dogMemory: 3
+  dogSafetyRadius: 7
+  eyeHeight: 1.4
+  ownerEyeHeight: 1.6
+  sensingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  drawGizmos: 1
+--- !u!114 &4355317496404094006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a804ab34e8049988efa13ec49fcca2d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefClimber
+  climbSpeed: 2
+  mountDistance: 1.5
+--- !u!114 &2903269979361911265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce91d75ab97e48acb91b624c4eca7e32, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefInventory
+  capacity: 0
+  onMangoCountChanged:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &5456511990715461091
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1371c06b666a43b3815a651c78fbb694, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefTactics
+  mangoSearchRadius: 20
+  hideSearchRadius: 14
+  climbSearchRadius: 15
+  fleeDistance: 10
+  safeDistance: 9
+  escapeSamples: 12
+  maxCandidatePaths: 8
+--- !u!114 &2023711170999444444
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b2447ca8cc5b6a44aba56ae0e8eaea3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MangoThiefAI.ThiefAI
+  enableMangoMission: 1
+  idleDuration: 1
+  searchInterval: 0.7
+  searchTurnSpeed: 75
+  harvestInterval: 1.5
+  safeWait: 3
+  minimumHideTime: 2
+  minimumTreeTime: 3
+  escapeDecisionInterval: 1.5
+  climbRetryCooldown: 2
+  decisionInterval: 0.2
+  followTestWaypoints: 0
+  testWaypoints: []
+  loopWaypoints: 1
+  runBetweenWaypoints: 0
+  logStateChanges: 1
+  drawGizmos: 1
+  deliveryCount: 3
+  cartTarget: {fileID: 0}
+--- !u!95 &231147666324924451
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6782302645874980100}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 7e9a6c83bc3284749a95a2eda1facf8c, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0

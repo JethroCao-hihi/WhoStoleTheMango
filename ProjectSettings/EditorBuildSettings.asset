@@ -6,8 +6,47 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/phan MInh/MenuScene.unity
+    guid: 8fc0b6c78b274b7a9a7d16bd17d0a481
+  - enabled: 1
+    path: Assets/Scenes/phan MInh/LobbyScene.unity
+    guid: a2f8dbaebd1f44fa90caa9f3b8b4782c
+  - enabled: 1
+    path: Assets/Scenes/phan MInh/GameScene.unity
+    guid: a0f6cf69a84847e5a137fc5889dd0426
+  - enabled: 1
+    path: Assets/Scenes/phan MInh/LoginScene.unity
+    guid: e7a922e4fe4fc634a8a47067ec33f919
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_01.unity
+    guid: fded47b358d3f8a4f9ec8cef3c9b000a
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_02.unity
+    guid: 873cc7c2f6607e946b6bc8f32701ea4b
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_03.unity
+    guid: ff3f979db19f27242bcf93a70cde4c52
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_04.unity
+    guid: 9d5ee85d0844cfb43b174db10572b0db
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_05.unity
+    guid: 9c28fdd3c170acb46b1950afe68dedb2
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_06.unity
+    guid: 88e5f666611864b488462952b29b12d2
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_07.unity
+    guid: 18b023b8fb368bb42a17561923d55d54
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_08.unity
+    guid: 47b9a750121416141bc0623afb5b6459
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_09.unity
+    guid: e59c9d267c1b5294a938502c6c569162
+  - enabled: 1
+    path: Assets/Scenes/OfflineLevels/OfflineLevel_10.unity
+    guid: a7cc8439f84113e48af6ca378f70355c
   m_configObjects:
+    com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  m_UseUCBPForAssetBundles: 0
